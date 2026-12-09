@@ -62,13 +62,16 @@ pub fn status_bar(app: &mut VectorcraftApp, ui: &mut Ui) {
             }
         });
         let readout = |text: String, sample: String| Text::new(text).shade(Shade::Faint).sample(sample);
-        Row::new().gap(Gap::Item).fit_rank(3).show(ui, |ui, _| {
-            readout(format!("{render} {:.1} ms", app.perf.render_ms), format!("{render} 8888.8 ms")).show(ui);
-            readout(format!("{ui_name} {:.1} ms", app.perf.frame_ms), format!("{ui_name} 8888.8 ms")).show(ui);
-            // No rate until the window has drawn continuously for a moment (`frame_rate`).
-            let fps = if app.perf.fps > 0.0 { format!("{:.0} fps", app.perf.fps) } else { "\u{2013} fps".into() };
-            readout(fps, "8888 fps".into()).show(ui);
-        });
+        // Fork hook: the render, UI and frame rate readouts only with `fork_ui::SHOW_PERF_STATS`.
+        if crate::fork_ui::SHOW_PERF_STATS {
+            Row::new().gap(Gap::Item).fit_rank(3).show(ui, |ui, _| {
+                readout(format!("{render} {:.1} ms", app.perf.render_ms), format!("{render} 8888.8 ms")).show(ui);
+                readout(format!("{ui_name} {:.1} ms", app.perf.frame_ms), format!("{ui_name} 8888.8 ms")).show(ui);
+                // No rate until the window has drawn continuously for a moment (`frame_rate`).
+                let fps = if app.perf.fps > 0.0 { format!("{:.0} fps", app.perf.fps) } else { "\u{2013} fps".into() };
+                readout(fps, "8888 fps".into()).show(ui);
+            });
+        }
         Row::new().gap(Gap::Item).fit_rank(1).show(ui, |ui, _| {
             for (icon, label, command, on) in [
                 ("sparkles", tl!("Smart Guides"), "view.smartGuides", app.ui.view.smart_guides),
