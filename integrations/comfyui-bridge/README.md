@@ -10,10 +10,11 @@ VectorCraft (--control 7979)  ──JSON lines──▶  cli.py  ──HTTP + we
         └──── new layer "AI Edit [preset] - …" ◀──┘  (one undo step, optional Image Trace)
 ```
 
-> **Status of the model presets.** `ideogram_4_6` and `krea_2_turbo` ship with **placeholder** graphs.
-> They are generic inpaint skeletons built from core ComfyUI nodes, not verified graphs for those
-> models, and their node IDs in `config.yaml` are marked `PLACEHOLDER`. The bridge refuses to run a
-> preset while its workflow still holds `REPLACE_ME`. See [Set up a model preset](#3-set-up-a-model-preset).
+> **Status of the model presets.** `krea_2_turbo` is the default and ships a working graph, tested in
+> ComfyUI 0.44.2 (see [Krea 2 Turbo](#krea-2-turbo)). `ideogram_4_6` is on hold until the model is
+> released: it still ships a **placeholder** graph, its node IDs in `config.yaml` are marked
+> `PLACEHOLDER`, and the bridge refuses to run it while its workflow holds `REPLACE_ME`. See
+> [Set up a model preset](#3-set-up-a-model-preset).
 
 ## 1. Install
 
@@ -23,7 +24,7 @@ Needs Python 3.11 or later.
 cd integrations/comfyui-bridge
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt     # requirements.txt alone if you won't run the tests
-python -m pytest -q tests               # 15 tests, run against a fake VectorCraft and a fake ComfyUI
+python -m pytest -q tests               # 20 tests, run against a fake VectorCraft and a fake ComfyUI
 ```
 
 Dependencies: `httpx`, `websockets`, `Pillow`, `numpy`, `pydantic` and `PyYAML` (for `config.yaml`).
@@ -63,7 +64,7 @@ With `VECTORCRAFT_NO_PREFS` set, the app keeps no settings folder, so use option
 
 1. Build the model's edit or inpaint graph in ComfyUI and check it works there.
 2. Export it with *Workflow › Export (API)* and save it over `workflows/ideogram_4_6_edit.json`
-   (or `krea_2_turbo_edit.json`, or a new file for a new preset).
+   once that model is out (or a new file for a new preset).
 3. Open the JSON and note the node IDs (the top-level keys), then update the preset in `config.yaml`:
 
 | Key | Points at | Gets |
@@ -76,10 +77,30 @@ With `VECTORCRAFT_NO_PREFS` set, the app keeps no settings folder, so use option
 | `output_node` | `SaveImage`/`PreviewImage` | the image the bridge downloads |
 
 Each `*_node` entry is `{node: "<id>", input: "<input name>"}`. `sampler_node` and `output_node` are
-just the node ID. `export_scale` sets the export resolution in pixels per point.
+just the node ID. `export_scale` sets the export resolution in pixels per point, and `mask_feather`
+the default mask feather radius in pixels (`--feather` overrides it).
 
 To add another model, copy `workflows/custom_template.json` or drop in its API export, add a preset
 block, and run it with `--model <name>`. The bridge code doesn't change.
+
+### Krea 2 Turbo
+
+The `krea_2_turbo` preset runs `workflows/krea_2_turbo_edit.json`, a masked-latent inpaint. Put these
+files in ComfyUI's `models/` folder:
+
+| Folder | File | Loaded by |
+|---|---|---|
+| `diffusion_models/` | `krea2_turbo_bf16.safetensors` | `UNETLoader` |
+| `text_encoders/` | `qwen3vl_4b_fp8_scaled.safetensors` | `CLIPLoader`, type `krea2` |
+| `vae/` | `qwen_image_vae.safetensors` | `VAELoader` |
+
+The graph scales the artboard to about 1 megapixel, samples only inside the mask (grown by 8 px,
+blended with Differential Diffusion) in 8 steps at cfg 1 with euler/simple, then scales the result
+back and pastes it through the mask onto the original export. Pixels outside the boxes come back
+identical, and the result is the same size as the export. The preset exports at 1 px per point and
+feathers the mask by 4 px; `--scale` and `--feather` override both.
+
+If your files have other names, change them in the workflow's loader nodes (`1`, `2` and `3`).
 
 ## 4. Mark regions in VectorCraft
 
@@ -99,8 +120,9 @@ A box that crosses two artboards edits both, each with its own clipped part.
 
 ```sh
 python cli.py --dry-run                                  # export + regions + masks into ./out, no ComfyUI
-python cli.py --model ideogram_4_6 --prompt "chrome type, soft rim light"
-python cli.py --model krea_2_turbo --artboard "Hero Banner" --feather 6 --seed 42
+python cli.py --prompt "chrome type, soft rim light"     # the default preset, krea_2_turbo
+python cli.py --artboard "Hero Banner" --feather 6 --seed 42
+python cli.py --comfy-url http://127.0.0.1:8000          # ComfyUI on another port (default 8188)
 python cli.py --trace --trace-preset "Flat Logo"         # vectorize what comes back
 ```
 
@@ -111,7 +133,8 @@ For each artboard a box touches, the bridge:
    pixel boxes as `bbox_xyxy`, `bbox_xywh` and `bbox_norm`);
 3. uploads the PNG and mask to ComfyUI, fills them and the prompts into the preset's workflow, queues it,
    follows progress on the websocket, and downloads the result (`out/result_<id>.png`);
-4. places it on a new top layer `AI Edit [<preset>] - <artboard> - <timestamp>`, sized exactly to the
+4. opens a fresh control connection (the channel drops an idle socket after 30 s, and a model run
+   takes longer) and places it on a new top layer `AI Edit [<preset>] - <artboard> - <timestamp>`, sized exactly to the
    artboard, all in one undo step. With `--trace` it also runs Image Trace and expands the result.
 
 Artboard IDs are `ab_1`, `ab_2`, … by position, since the control channel addresses artboards by index.

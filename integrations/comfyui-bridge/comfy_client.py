@@ -51,11 +51,13 @@ class Preset(BaseModel):
     randomize_seed: bool = True
     output_node: str
     export_scale: float = 2.0
+    # Default mask feather radius in export pixels when --feather is not given.
+    mask_feather: float = 0.0
 
 
 class BridgeConfig(BaseModel):
     comfy_url: str = "http://127.0.0.1:8188"
-    default_preset: str = "ideogram_4_6"
+    default_preset: str = "krea_2_turbo"
     presets: dict[str, Preset]
 
 
@@ -193,11 +195,19 @@ class ComfyClient:
             elif kind == "execution_success" and data.get("prompt_id") == prompt_id:
                 return
 
-    async def _outputs(self, prompt_id: str, output_node: str) -> list[bytes]:
-        r = await self._http.get(f"/history/{prompt_id}")
-        r.raise_for_status()
-        entry = r.json().get(prompt_id) or {}
-        images = ((entry.get("outputs") or {}).get(output_node) or {}).get("images") or []
+    async def _outputs(self, prompt_id: str, output_node: str, attempts: int = 40, delay: float = 0.25) -> list[bytes]:
+        # ComfyUI sends `execution_success` / `executing: null` just before it records the run in
+        # /history, so the entry can be missing for a moment: poll briefly before giving up.
+        images: list[dict[str, Any]] = []
+        for attempt in range(attempts):
+            r = await self._http.get(f"/history/{prompt_id}")
+            r.raise_for_status()
+            entry = r.json().get(prompt_id) or {}
+            images = ((entry.get("outputs") or {}).get(output_node) or {}).get("images") or []
+            if images or (entry.get("status") or {}).get("completed"):
+                break
+            if attempt + 1 < attempts:
+                await asyncio.sleep(delay)
         if not images:
             raise ComfyError(f"output node {output_node} produced no images")
         out = []

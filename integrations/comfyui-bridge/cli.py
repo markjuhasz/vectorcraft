@@ -30,7 +30,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--model", help="preset name from config.yaml (default: its default_preset)")
     p.add_argument("--prompt", help="global style prompt (default: the text after @ai-edit in the layer name)")
     p.add_argument("--artboard", action="append", default=[], help="only these artboards (name, ab_N id or 1-based number); repeatable")
-    p.add_argument("--feather", type=float, default=0.0, help="mask feather radius in pixels (default 0)")
+    p.add_argument("--feather", type=float, help="mask feather radius in pixels (default: the preset's mask_feather)")
     p.add_argument("--scale", type=float, help="export pixels per point (default: the preset's export_scale)")
     p.add_argument("--seed", type=int, help="fixed sampler seed")
     p.add_argument("--trace", action="store_true", help="Image Trace the returned art into editable paths")
@@ -76,6 +76,7 @@ async def run(args: argparse.Namespace) -> int:
             + "\nExport the model's ComfyUI graph in API format and update the node ids in config.yaml (see README)."
         )
     scale = args.scale or preset.export_scale
+    feather = args.feather if args.feather is not None else preset.mask_feather
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -121,40 +122,43 @@ async def run(args: argparse.Namespace) -> int:
             with Image.open(io.BytesIO(png)) as im:
                 px_w, px_h = im.size
             regions = bp.build_regions(ab, m, px_w, px_h, preset_name, global_prompt)
-            mask = bp.make_mask(regions, args.feather)
+            mask = bp.make_mask(regions, feather)
             (out_dir / f"artboard_{ab.id}.png").write_bytes(png)
             mask.save(out_dir / f"mask_{ab.id}.png")
             (out_dir / f"edit_regions_{ab.id}.json").write_text(regions.model_dump_json(indent=2), encoding="utf-8")
             log(f"{ab.id} {ab.name!r}: {len(regions.regions)} region(s) at {px_w}×{px_h} px")
             jobs.append((ab, png, mask, regions))
 
-        if args.dry_run:
-            log(f"dry run: wrote {len(jobs)} artboard(s) to {out_dir}/")
-            return 0
+    if args.dry_run:
+        log(f"dry run: wrote {len(jobs)} artboard(s) to {out_dir}/")
+        return 0
 
-        async with ComfyClient(args.comfy_url or cfg.comfy_url) as comfy:
-            for ab, png, mask, regions in jobs:
-                buf = io.BytesIO()
-                mask.save(buf, format="PNG")
-                base_name = await comfy.upload_image(png, f"vc_{ab.id}.png")
-                mask_name = await comfy.upload_image(buf.getvalue(), f"vc_mask_{ab.id}.png") if preset.mask_image_node else None
-                wf = patch_workflow(
-                    workflow,
-                    preset,
-                    base_image=base_name,
-                    mask_image=mask_name,
-                    regions_json=regions.model_dump_json(),
-                    combined_prompt=bp.combined_prompt(regions),
-                    global_prompt=global_prompt,
-                    seed=args.seed,
-                )
-                images = await comfy.run(wf, preset.output_node, lambda m, ab=ab: log(f"{ab.id}: {m}"))
-                result = images[0]
-                (out_dir / f"result_{ab.id}.png").write_bytes(result)
+    async with ComfyClient(args.comfy_url or cfg.comfy_url) as comfy:
+        for ab, png, mask, regions in jobs:
+            buf = io.BytesIO()
+            mask.save(buf, format="PNG")
+            base_name = await comfy.upload_image(png, f"vc_{ab.id}.png")
+            mask_name = await comfy.upload_image(buf.getvalue(), f"vc_mask_{ab.id}.png") if preset.mask_image_node else None
+            wf = patch_workflow(
+                workflow,
+                preset,
+                base_image=base_name,
+                mask_image=mask_name,
+                regions_json=regions.model_dump_json(),
+                combined_prompt=bp.combined_prompt(regions),
+                global_prompt=global_prompt,
+                seed=args.seed,
+            )
+            images = await comfy.run(wf, preset.output_node, lambda m, ab=ab: log(f"{ab.id}: {m}"))
+            result = images[0]
+            (out_dir / f"result_{ab.id}.png").write_bytes(result)
 
-                stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                layer_name = f"AI Edit [{preset_name}] - {ab.name} - {stamp}"
-                r = ab.rect
+            stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            layer_name = f"AI Edit [{preset_name}] - {ab.name} - {stamp}"
+            r = ab.rect
+            # A fresh connection: the control channel drops a socket after 30 s without traffic,
+            # and a ComfyUI run takes longer than that.
+            async with VectorCraftClient(endpoint) as vc:
                 await vc.begin_undo_group(layer_name)
                 try:
                     ids = await vc.place_png(f"ai_edit_{ab.id}.png", base64.b64encode(result).decode(), (r.x, r.y, r.width, r.height), layer_name)
@@ -163,7 +167,7 @@ async def run(args: argparse.Namespace) -> int:
                         log(f"{ab.id}: traced into {t.get('paths')} paths, {t.get('colors')} colours")
                 finally:
                     await vc.end_undo_group()
-                log(f"{ab.id}: placed on layer {layer_name!r}")
+            log(f"{ab.id}: placed on layer {layer_name!r}")
     return 0
 
 

@@ -134,7 +134,7 @@ def test_full_round_trip(tmp_path, monkeypatch):
             lambda url: comfy_client.ComfyClient(url, ws_url=f"ws://127.0.0.1:{ws_port}/ws", transport=httpx.MockTransport(comfy.http)),
         )
         args = cli.parse_args([
-            "--config", str(ready_config(tmp_path)), "--port", str(port), "--token", TOKEN,
+            "--config", str(ready_config(tmp_path)), "--model", "ideogram_4_6", "--port", str(port), "--token", TOKEN,
             "--out", str(tmp_path / "out"), "--trace", "--seed", "7",
         ])
         async with server:
@@ -173,6 +173,6 @@ def test_full_round_trip(tmp_path, monkeypatch):
 
 
 def test_placeholder_workflow_is_refused(tmp_path):
-    args = cli.parse_args(["--config", str(HERE / "config.yaml"), "--token", TOKEN, "--port", "1"])
+    args = cli.parse_args(["--config", str(HERE / "config.yaml"), "--model", "ideogram_4_6", "--token", TOKEN, "--port", "1"])
     with pytest.raises(SystemExit, match="placeholder"):
         asyncio.run(cli.run(args))
