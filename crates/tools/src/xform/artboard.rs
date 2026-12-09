@@ -787,7 +787,12 @@ impl Tool for ArtboardTool {
     }
 
     fn options(&self) -> Value {
-        json!({ "active": self.active, "selected": std::iter::once(self.active).chain(self.others.iter().copied()).collect::<Vec<_>>(), "moveArt": self.move_art, "scaleArt": self.scale_art, "gutter": self.gutter.gutter })
+        let mut o = json!({ "active": self.active, "selected": std::iter::once(self.active).chain(self.others.iter().copied()).collect::<Vec<_>>(), "moveArt": self.move_art, "scaleArt": self.scale_art });
+        // Fork hook: report `gutter` only while it is on, so the options read as upstream's when it is off.
+        if self.gutter.gutter > 0.0 {
+            o["gutter"] = json!(self.gutter.gutter);
+        }
+        o
     }
 
     fn set_option(&mut self, key: &str, value: &Value) {
