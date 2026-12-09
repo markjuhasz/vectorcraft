@@ -1,0 +1,64 @@
+# vc-comfy bridge configuration.
+#
+# Each preset points at an API-format ComfyUI workflow (ComfyUI: Workflow > Export (API)) and says
+# which node inputs the bridge writes. A NodeRef is {node: "<node id in the JSON>", input: "<input name>"}.
+#
+#   base_image_node     LoadImage-style input that receives the uploaded artboard PNG
+#   mask_image_node     input that receives mask_<artboard>.png (255 = edit, 0 = keep); omit if unused
+#   region_prompt_node  input that receives the regions: region_prompt_format "json" sends the
+#                       edit_regions JSON (for bbox / regional-prompt nodes), "text" one combined prompt
+#   global_prompt_node  input that receives the global style prompt. With no region_prompt_node and
+#                       fold_regions_into_global true, each region's comment is appended to it
+#   sampler_node        node id whose inputs get sampler_overrides and the seed
+#   output_node         node id whose images come back (SaveImage / PreviewImage)
+#
+# !!! PLACEHOLDERS !!!
+# The Ideogram 4.6 and Krea 2 Turbo node ids below match the PLACEHOLDER graphs in workflows/,
+# which are generic core-node inpaint skeletons, not verified graphs for those models. The real
+# node classes, ids and model file names for those models have not been checked. Replace each
+# workflow with the model's own API export and update its ids here. The bridge refuses to run a
+# preset whose workflow still contains "REPLACE_ME".
+
+comfy_url: http://127.0.0.1:8188
+default_preset: ideogram_4_6
+
+presets:
+  ideogram_4_6:
+    description: Ideogram 4.6 local weights - precise region edits, keeps typography and layout (PLACEHOLDER graph)
+    workflow: workflows/ideogram_4_6_edit.json
+    base_image_node: {node: "2", input: image}       # PLACEHOLDER id
+    mask_image_node: {node: "3", input: image}       # PLACEHOLDER id
+    region_prompt_node: null                         # PLACEHOLDER: set when the model's graph has a bbox/region prompt node
+    region_prompt_format: json
+    global_prompt_node: {node: "4", input: text}     # PLACEHOLDER id
+    fold_regions_into_global: true
+    sampler_node: "7"                                # PLACEHOLDER id
+    sampler_overrides: {}
+    randomize_seed: true
+    output_node: "10"                                # PLACEHOLDER id
+    export_scale: 2.0                                # pixels per point of the exported artboard
+
+  krea_2_turbo:
+    description: Krea 2 Turbo - fast low-step drafts (PLACEHOLDER graph)
+    workflow: workflows/krea_2_turbo_edit.json
+    base_image_node: {node: "2", input: image}       # PLACEHOLDER id
+    mask_image_node: {node: "3", input: image}       # PLACEHOLDER id
+    region_prompt_node: null
+    global_prompt_node: {node: "4", input: text}     # PLACEHOLDER id
+    fold_regions_into_global: true
+    sampler_node: "7"                                # PLACEHOLDER id
+    sampler_overrides: {steps: 4}
+    randomize_seed: true
+    output_node: "10"                                # PLACEHOLDER id
+    export_scale: 1.0
+
+  custom:
+    description: Template - copy workflows/custom_template.json (or drop in your own export) and map its ids
+    workflow: workflows/custom_template.json
+    base_image_node: {node: "2", input: image}
+    mask_image_node: {node: "3", input: image}
+    region_prompt_node: null
+    global_prompt_node: {node: "4", input: text}
+    sampler_node: "7"
+    output_node: "10"
+    export_scale: 1.0
