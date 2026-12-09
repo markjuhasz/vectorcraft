@@ -373,6 +373,9 @@ pub struct Session {
     /// What a [`cmd::TraceRun`] traced, until the next `imageTrace.make` or
     /// `imageTrace.makeAndExpand` takes it ([`cmd::Traced::hand_in`]).
     pub(crate) trace_hand_off: Option<cmd::Traced>,
+    /// What a [`cmd::comfyui::ComfyRun`] got back from ComfyUI, until the next `comfyui.edit`
+    /// takes it ([`cmd::comfyui::Generated::hand_in`]).
+    pub(crate) comfy_hand_off: Option<cmd::comfyui::Generated>,
     /// The Concept to Vector providers and the jobs made with them ([`cmd::conceptvector`]); not
     /// saved.
     pub(crate) concept: cmd::conceptvector::ConceptState,

@@ -2122,6 +2122,18 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "{} close the progress window of the Image Traces running in the background; they go on, shown in the status bar → {hidden: n}",
     ),
     (
+        "comfyui.cancelRuns",
+        "Cancel ComfyUI Region Edit",
+        "",
+        "{} stop every ComfyUI Region Edit running in the background (its progress window's Cancel): ComfyUI is asked to stop and nothing changes → {cancelled: n}",
+    ),
+    (
+        "comfyui.hideRuns",
+        "Continue in Background",
+        "",
+        "{} close the progress window of the ComfyUI Region Edits running in the background; they go on, shown in the status bar → {hidden: n}",
+    ),
+    (
         "retype.cancelSearch",
         "Cancel Font Search",
         "",

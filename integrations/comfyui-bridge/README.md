@@ -1,5 +1,11 @@
 # VectorCraft ↔ ComfyUI bounding-box edit bridge
 
+> **Built into the app now.** VectorCraft itself connects to ComfyUI: *Object › ComfyUI Region
+> Edit…* (or the `comfyui.edit` command) does what this bridge does, with the same `@ai-edit`
+> layers, the same Krea 2 Turbo graph and the same preset keys, without Python or the control
+> channel. See [FORK.md](../../FORK.md#comfyui-region-edit). This bridge stays for scripted runs
+> outside the app.
+
 Draw boxes over parts of your artboards, write what each box should become, and send them through a
 local ComfyUI model. The edited art comes back on a new layer, aligned to each artboard, and can be
 traced back into vector paths.

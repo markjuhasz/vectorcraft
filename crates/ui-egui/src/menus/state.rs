@@ -374,6 +374,8 @@ fn ui_enabled(app: &VectorcraftApp, id: &str) -> bool {
         "plugin.hideRuns" => crate::plugin_runs::any_shown(app),
         "imageTrace.cancelRuns" => crate::trace_runs::any_running(app),
         "imageTrace.hideRuns" => crate::trace_runs::any_shown(app),
+        "comfyui.cancelRuns" => crate::comfy_runs::any_running(app),
+        "comfyui.hideRuns" => crate::comfy_runs::any_shown(app),
         "retype.cancelSearch" => crate::retype_runs::any_running(app),
         "file.place"
         | "file.export.svg"

@@ -1,0 +1,276 @@
+//! Model presets: a ComfyUI workflow in API format (ComfyUI: Workflow › Export (API)) and which
+//! node inputs a run writes. The keys are those of the Python bridge's `config.yaml`, so a preset
+//! made for it works here as it is, with its workflow given inline.
+
+use serde::Deserialize;
+use serde_json::{Map, Value};
+
+use crate::{Error, Result};
+
+/// A value that marks a workflow as not set up for a real model yet.
+pub const PLACEHOLDER_MARK: &str = "REPLACE_ME";
+
+/// The built-in preset a run uses when none is named.
+pub const DEFAULT_PRESET: &str = "krea_2_turbo";
+
+/// One input of one node: `workflow[node]["inputs"][input]`.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct NodeRef {
+    pub node: String,
+    pub input: String,
+}
+
+/// A preset. Any mapping left out is not written.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Preset {
+    #[serde(default)]
+    pub description: String,
+    /// The workflow in API format: node id → `{class_type, inputs}`. Keys starting with `_` are
+    /// comments.
+    pub workflow: Map<String, Value>,
+    /// The `LoadImage` input that takes the artboard's render.
+    pub base_image_node: NodeRef,
+    /// The input that takes the mask (255 edit, 0 keep).
+    #[serde(default)]
+    pub mask_image_node: Option<NodeRef>,
+    /// The input that takes the regions: as their JSON (`region_prompt_format: "json"`) or as one
+    /// combined prompt (`"text"`).
+    #[serde(default)]
+    pub region_prompt_node: Option<NodeRef>,
+    #[serde(default = "json_format")]
+    pub region_prompt_format: String,
+    /// The input that takes the style prompt; with no region node and `fold_regions_into_global`,
+    /// the combined prompt.
+    #[serde(default)]
+    pub global_prompt_node: Option<NodeRef>,
+    #[serde(default = "yes")]
+    pub fold_regions_into_global: bool,
+    /// The sampler, which gets `sampler_overrides` and the seed.
+    #[serde(default)]
+    pub sampler_node: Option<String>,
+    #[serde(default)]
+    pub sampler_overrides: Map<String, Value>,
+    #[serde(default = "yes")]
+    pub randomize_seed: bool,
+    /// The node whose first image comes back (`SaveImage`).
+    pub output_node: String,
+    /// Render pixels per point.
+    #[serde(default = "two")]
+    pub export_scale: f64,
+    /// The mask's default feather radius in pixels.
+    #[serde(default)]
+    pub mask_feather: f64,
+}
+
+fn json_format() -> String {
+    "json".into()
+}
+fn yes() -> bool {
+    true
+}
+fn two() -> f64 {
+    2.0
+}
+
+const KREA_2_TURBO_WORKFLOW: &str = include_str!("../workflows/krea_2_turbo_edit.json");
+
+/// The built-in presets' names, the default first.
+pub const BUILTIN: &[&str] = &[DEFAULT_PRESET];
+
+/// The built-in preset `name`.
+pub fn builtin(name: &str) -> Option<Preset> {
+    match name {
+        "krea_2_turbo" => {
+            let workflow = serde_json::from_str::<Map<String, Value>>(KREA_2_TURBO_WORKFLOW).ok()?;
+            let node = |node: &str, input: &str| NodeRef { node: node.into(), input: input.into() };
+            let mut sampler = Map::new();
+            sampler.insert("steps".into(), 8.into());
+            sampler.insert("cfg".into(), 1.0.into());
+            sampler.insert("sampler_name".into(), "euler".into());
+            sampler.insert("scheduler".into(), "simple".into());
+            sampler.insert("denoise".into(), 1.0.into());
+            Some(Preset {
+                description: "Krea 2 Turbo: fast 8-step masked inpaint; pixels outside the boxes stay identical".into(),
+                workflow,
+                base_image_node: node("4", "image"),
+                mask_image_node: Some(node("5", "image")),
+                region_prompt_node: None,
+                region_prompt_format: json_format(),
+                global_prompt_node: Some(node("6", "text")),
+                fold_regions_into_global: true,
+                sampler_node: Some("13".into()),
+                sampler_overrides: sampler,
+                randomize_seed: true,
+                output_node: "16".into(),
+                // The graph samples at about 1 MP and scales back, so this sets only the placed
+                // image's resolution.
+                export_scale: 1.0,
+                mask_feather: 4.0,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// The model files a built-in preset needs in ComfyUI's `models/` folder: `(folder, file)`.
+pub fn builtin_models(name: &str) -> &'static [(&'static str, &'static str)] {
+    match name {
+        "krea_2_turbo" => &[
+            ("diffusion_models", "krea2_turbo_bf16.safetensors"),
+            ("text_encoders", "qwen3vl_4b_fp8_scaled.safetensors"),
+            ("vae", "qwen_image_vae.safetensors"),
+        ],
+        _ => &[],
+    }
+}
+
+impl Preset {
+    /// A preset given as JSON (the keys of the bridge's `config.yaml`, with `workflow` the API
+    /// JSON itself), checked: every node it names is in the workflow, and no input still holds a
+    /// placeholder.
+    pub fn from_json(v: &Value) -> Result<Preset> {
+        let p: Preset = serde_json::from_value(v.clone()).map_err(|e| Error::Preset(format!("`preset`: {e}")))?;
+        p.check()?;
+        Ok(p)
+    }
+
+    /// The workflow's nodes, without its comment keys.
+    pub fn nodes(&self) -> Map<String, Value> {
+        self.workflow.iter().filter(|(k, _)| !k.starts_with('_')).map(|(k, v)| (k.clone(), v.clone())).collect()
+    }
+
+    /// Refuses a preset that can't run: a node it names is missing, or an input still holds
+    /// [`PLACEHOLDER_MARK`].
+    pub fn check(&self) -> Result<()> {
+        let nodes = self.nodes();
+        let mut named: Vec<&str> = vec![&self.base_image_node.node, &self.output_node];
+        named.extend([&self.mask_image_node, &self.region_prompt_node, &self.global_prompt_node].into_iter().flatten().map(|r| r.node.as_str()));
+        named.extend(self.sampler_node.as_deref());
+        if let Some(missing) = named.into_iter().find(|n| !nodes.contains_key(*n)) {
+            return Err(Error::Preset(format!("the workflow has no node `{missing}`: check the preset's node ids")));
+        }
+        if !matches!(self.region_prompt_format.as_str(), "json" | "text") {
+            return Err(Error::Preset("`region_prompt_format` must be \"json\" or \"text\"".into()));
+        }
+        if !(self.export_scale.is_finite() && self.export_scale > 0.0) {
+            return Err(Error::Preset("`export_scale` must be a positive number".into()));
+        }
+        let todo = placeholders(&nodes);
+        if !todo.is_empty() {
+            return Err(Error::Preset(format!(
+                "the preset is not set up for a model yet: its workflow still has placeholder values ({}). Export the model's graph from ComfyUI in API format and map its node ids",
+                todo.join(", ")
+            )));
+        }
+        Ok(())
+    }
+}
+
+/// The inputs of `nodes` that hold a [`PLACEHOLDER_MARK`] value, as `node.input`.
+pub fn placeholders(nodes: &Map<String, Value>) -> Vec<String> {
+    let mut out = vec![];
+    for (id, node) in nodes {
+        for (key, val) in node.get("inputs").and_then(Value::as_object).into_iter().flatten() {
+            if val.as_str().is_some_and(|s| s.contains(PLACEHOLDER_MARK)) {
+                out.push(format!("{id}.{key}"));
+            }
+        }
+    }
+    out
+}
+
+/// What one run writes into the workflow.
+pub struct RunInputs<'a> {
+    /// The uploaded render's name, as ComfyUI's upload gave it.
+    pub base_image: &'a str,
+    pub mask_image: Option<&'a str>,
+    pub regions_json: &'a str,
+    pub combined_prompt: &'a str,
+    pub global_prompt: &'a str,
+    /// The sampler's seed, written when its node has a `seed` input; `None` keeps the workflow's.
+    pub seed: Option<u64>,
+}
+
+fn set(wf: &mut Map<String, Value>, r: &NodeRef, value: Value) -> Result<()> {
+    let node = wf.get_mut(&r.node).and_then(Value::as_object_mut).ok_or_else(|| Error::Preset(format!("the workflow has no node `{}`", r.node)))?;
+    let inputs = node.entry("inputs").or_insert_with(|| Value::Object(Map::new()));
+    let inputs = inputs.as_object_mut().ok_or_else(|| Error::Preset(format!("node `{}` has no inputs object", r.node)))?;
+    inputs.insert(r.input.clone(), value);
+    Ok(())
+}
+
+/// The preset's workflow with this run's images, prompts and seed written in.
+pub fn patch_workflow(preset: &Preset, run: &RunInputs<'_>) -> Result<Map<String, Value>> {
+    let mut wf = preset.nodes();
+    set(&mut wf, &preset.base_image_node, run.base_image.into())?;
+    if let (Some(r), Some(mask)) = (&preset.mask_image_node, run.mask_image) {
+        set(&mut wf, r, mask.into())?;
+    }
+    if let Some(r) = &preset.region_prompt_node {
+        let v = if preset.region_prompt_format == "json" { run.regions_json } else { run.combined_prompt };
+        set(&mut wf, r, v.into())?;
+    }
+    if let Some(r) = &preset.global_prompt_node {
+        let folded = preset.fold_regions_into_global && preset.region_prompt_node.is_none();
+        set(&mut wf, r, if folded { run.combined_prompt } else { run.global_prompt }.into())?;
+    }
+    if let Some(id) = &preset.sampler_node {
+        let node = wf.get_mut(id).and_then(Value::as_object_mut).ok_or_else(|| Error::Preset(format!("the workflow has no sampler node `{id}`")))?;
+        if let Some(inputs) = node.entry("inputs").or_insert_with(|| Value::Object(Map::new())).as_object_mut() {
+            inputs.extend(preset.sampler_overrides.clone());
+            if let Some(seed) = run.seed.filter(|_| inputs.contains_key("seed")) {
+                inputs.insert("seed".into(), seed.into());
+            }
+        }
+    }
+    if !wf.contains_key(&preset.output_node) {
+        return Err(Error::Preset(format!("the workflow has no output node `{}`", preset.output_node)));
+    }
+    Ok(wf)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn inputs<'a>() -> RunInputs<'a> {
+        RunInputs {
+            base_image: "vc_ab_1.png",
+            mask_image: Some("vc_mask_ab_1.png"),
+            regions_json: "{}",
+            combined_prompt: "style\n[region_1] red",
+            global_prompt: "style",
+            seed: Some(42),
+        }
+    }
+
+    #[test]
+    fn the_krea_preset_is_set_up_and_writes_its_inputs() {
+        let p = builtin(DEFAULT_PRESET).unwrap();
+        p.check().unwrap();
+        let wf = patch_workflow(&p, &inputs()).unwrap();
+        assert_eq!(wf["4"]["inputs"]["image"], "vc_ab_1.png");
+        assert_eq!(wf["5"]["inputs"]["image"], "vc_mask_ab_1.png");
+        assert_eq!(wf["6"]["inputs"]["text"], "style\n[region_1] red", "no region node: the regions fold into the prompt");
+        assert_eq!(wf["13"]["inputs"]["seed"], 42);
+        assert_eq!(wf["13"]["inputs"]["steps"], 8);
+        assert!(!wf.contains_key("_comment"));
+    }
+
+    #[test]
+    fn a_placeholder_workflow_is_refused() {
+        let v = json!({"workflow": {"1": {"class_type": "LoadImage", "inputs": {"image": "REPLACE_ME"}}, "2": {"class_type": "SaveImage", "inputs": {}}},
+            "base_image_node": {"node": "1", "input": "image"}, "output_node": "2"});
+        assert!(Preset::from_json(&v).unwrap_err().to_string().contains("1.image"));
+    }
+
+    #[test]
+    fn a_preset_naming_a_missing_node_is_refused() {
+        let v = json!({"workflow": {"1": {"class_type": "LoadImage", "inputs": {}}}, "base_image_node": {"node": "1", "input": "image"}, "output_node": "9"});
+        assert!(Preset::from_json(&v).unwrap_err().to_string().contains("`9`"));
+    }
+}

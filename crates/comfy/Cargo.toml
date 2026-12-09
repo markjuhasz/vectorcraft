@@ -1,0 +1,29 @@
+[package]
+name = "vectorcraft-comfy"
+description = "VectorCraft's ComfyUI region edit: edit boxes to regions and masks, model presets, workflow patching and a ComfyUI HTTP client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# A stand-in ComfyUI server for tests (`fake`).
+fake-server = []
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+# The mask's feather (a Gaussian blur) and its PNG.
+image = { workspace = true }
+
+# The HTTP client is already in the tree (craft-update, craft-font-store use it), so this adds no
+# new crate. Plain HTTP to a local ComfyUI needs none of its TLS or compression features.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ureq = { version = "3.5", default-features = false }
+
+[dev-dependencies]
+vectorcraft-comfy = { path = ".", features = ["fake-server"] }

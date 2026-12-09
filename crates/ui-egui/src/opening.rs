@@ -115,6 +115,7 @@ pub fn long_operation_busy(app: &VectorcraftApp) -> bool {
         || !app.plugin_runs.running.is_empty()
         || !app.placing.pending.is_empty()
         || !app.trace_runs.running.is_empty()
+        || !app.comfy_runs.running.is_empty()
         || crate::retype_runs::any_running(app)
         || app.concept_runs.busy()
 }

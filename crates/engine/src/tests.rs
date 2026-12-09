@@ -39,6 +39,7 @@ mod colorize;
 pub(super) mod colormgmt;
 mod colorthemes;
 mod colourfonts;
+mod comfyui;
 mod compare;
 mod compound_shape;
 mod compoundpaint;

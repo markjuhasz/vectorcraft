@@ -8420,6 +8420,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "vectorcraft-comfy"
+version = "0.25.3"
+dependencies = [
+ "image",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "ureq",
+ "vectorcraft-comfy",
+]
+
+[[package]]
 name = "vectorcraft-cut"
 version = "0.25.3"
 dependencies = [
@@ -8533,6 +8545,7 @@ dependencies = [
  "vectorcraft-brush",
  "vectorcraft-cad",
  "vectorcraft-color",
+ "vectorcraft-comfy",
  "vectorcraft-cut",
  "vectorcraft-doc",
  "vectorcraft-eps",
@@ -8933,6 +8946,7 @@ dependencies = [
  "vectorcraft-brush",
  "vectorcraft-cad",
  "vectorcraft-color",
+ "vectorcraft-comfy",
  "vectorcraft-cut",
  "vectorcraft-doc",
  "vectorcraft-effects",

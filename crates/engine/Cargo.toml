@@ -50,6 +50,7 @@ vectorcraft-scriptcheck = { workspace = true }
 vectorcraft-js = { workspace = true }
 # The commands' parameter schemas (schemas.rs).
 vectorcraft-apischema = { workspace = true }
+vectorcraft-comfy = { workspace = true }
 image = { workspace = true }
 craft-image-codecs = { workspace = true }
 tiff = { workspace = true }
@@ -130,6 +131,8 @@ vectorcraft-affinity = { workspace = true, features = ["synth"] }
 craft-cdr = { workspace = true, features = ["synth"] }
 crc32fast = { workspace = true }
 vectorcraft-testkit = { workspace = true }
+# A stand-in ComfyUI server for comfyui.edit's tests.
+vectorcraft-comfy = { workspace = true, features = ["fake-server"] }
 proptest = { workspace = true }
 # A variable font built in code (no font file is committed).
 vectorcraft-text = { workspace = true, features = ["test-fonts"] }
