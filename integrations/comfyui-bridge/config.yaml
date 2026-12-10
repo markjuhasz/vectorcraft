@@ -15,27 +15,31 @@
 #   mask_feather        default mask feather radius in export pixels (--feather overrides it)
 #
 # Status: krea_2_turbo is a real graph, tested in ComfyUI (see workflows/krea_2_turbo_edit.json).
-# ideogram_4_6 is ON HOLD (model not released yet): its workflow is still a PLACEHOLDER skeleton
-# and the bridge refuses to run a preset whose workflow contains "REPLACE_ME".
+# ideogram_4_6 is a real graph too (workflows/ideogram_4_6_edit.json); it needs a ComfyUI with the
+# Ideogram 4.6 nodes, which is why it has its own comfy_url. The bridge refuses to run a preset whose
+# workflow still contains "REPLACE_ME" (the custom template does).
 
 comfy_url: http://127.0.0.1:8188
 default_preset: krea_2_turbo
 
 presets:
   ideogram_4_6:
-    description: "Ideogram 4.6 - ON HOLD: model not released yet (PLACEHOLDER graph)"
+    description: Ideogram 4.6 dev - reference-image edit, 12 steps, Snapback keeps unchanged pixels
     workflow: workflows/ideogram_4_6_edit.json
-    base_image_node: {node: "2", input: image}       # PLACEHOLDER id
-    mask_image_node: {node: "3", input: image}       # PLACEHOLDER id
-    region_prompt_node: null                         # PLACEHOLDER: set when the model's graph has a bbox/region prompt node
-    region_prompt_format: json
-    global_prompt_node: {node: "4", input: text}     # PLACEHOLDER id
-    fold_regions_into_global: true
-    sampler_node: "7"                                # PLACEHOLDER id
+    comfy_url: http://127.0.0.1:8188                 # Comfy Desktop (0.48.0, has the Ideogram 4.6 nodes)
+    base_image_node: {node: "4", input: image}       # LoadImage (also the reference image)
+    mask_image_node: {node: "5", input: image}       # LoadImageMask (red channel)
+    region_prompt_node: null
+    global_prompt_node: {node: "6", input: text}     # CLIPTextEncode (Qwen3-VL 8B, type ideogram4)
+    fold_regions_into_global: true                   # each region's comment goes in with its box
+    sampler_node: "13"                               # RandomNoise
+    seed_input: noise_seed
     sampler_overrides: {}
     randomize_seed: true
-    output_node: "10"                                # PLACEHOLDER id
-    export_scale: 2.0                                # pixels per point of the exported artboard
+    output_node: "20"                                # SaveImage
+    # The graph works at ~1 MP and scales back to the export size; this sets the placed raster's size.
+    export_scale: 1.0
+    mask_feather: 4.0
 
   krea_2_turbo:
     description: Krea 2 Turbo - fast 8-step masked inpaint; untouched pixels stay identical

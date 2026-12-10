@@ -42,7 +42,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--token", help="control token (prefer --token-file)")
     p.add_argument("--token-file", help="the file passed to `vectorcraft --control-token-file`")
     p.add_argument("--data-dir", help="portable VectorCraftData folder (or the install folder holding it)")
-    p.add_argument("--comfy-url", help="override config.yaml's comfy_url")
+    p.add_argument("--comfy-url", help="override the preset's or config.yaml's comfy_url")
     return p.parse_args(argv)
 
 
@@ -133,7 +133,7 @@ async def run(args: argparse.Namespace) -> int:
         log(f"dry run: wrote {len(jobs)} artboard(s) to {out_dir}/")
         return 0
 
-    async with ComfyClient(args.comfy_url or cfg.comfy_url) as comfy:
+    async with ComfyClient(args.comfy_url or preset.comfy_url or cfg.comfy_url) as comfy:
         for ab, png, mask, regions in jobs:
             buf = io.BytesIO()
             mask.save(buf, format="PNG")

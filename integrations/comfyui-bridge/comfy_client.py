@@ -49,6 +49,10 @@ class Preset(BaseModel):
     sampler_node: str | None = None
     sampler_overrides: dict[str, Any] = Field(default_factory=dict)
     randomize_seed: bool = True
+    # The sampler node's seed input: KSampler calls it `seed`, RandomNoise `noise_seed`.
+    seed_input: str = "seed"
+    # This preset's ComfyUI, when it is not config.yaml's comfy_url (--comfy-url still wins).
+    comfy_url: str | None = None
     output_node: str
     export_scale: float = 2.0
     # Default mask feather radius in export pixels when --feather is not given.
@@ -119,9 +123,9 @@ def patch_workflow(
         inputs = node.setdefault("inputs", {})
         inputs.update(preset.sampler_overrides)
         if seed is not None:
-            inputs["seed"] = seed
-        elif preset.randomize_seed and "seed" in inputs:
-            inputs["seed"] = random.randint(0, 2**63 - 1)
+            inputs[preset.seed_input] = seed
+        elif preset.randomize_seed and preset.seed_input in inputs:
+            inputs[preset.seed_input] = random.randint(0, 2**63 - 1)
     if preset.output_node not in wf:
         raise ComfyError(f"workflow has no output node {preset.output_node!r}")
     return wf

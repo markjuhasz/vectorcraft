@@ -17,7 +17,7 @@ def test_krea_is_the_default_and_has_no_placeholders():
     assert cfg.default_preset == "krea_2_turbo"
     wf = cc.load_workflow(cfg.presets["krea_2_turbo"], HERE)
     assert cc.placeholders_in(wf) == []
-    assert cc.placeholders_in(cc.load_workflow(cfg.presets["ideogram_4_6"], HERE)), "Ideogram stays on hold"
+    assert cc.placeholders_in(cc.load_workflow(cfg.presets["custom"], HERE)), "the custom template is still a template"
 
 
 def test_krea_node_ids_point_at_the_right_nodes():
@@ -55,3 +55,25 @@ def test_feather_defaults_to_the_preset():
     assert cli.parse_args([]).feather is None
     assert shipped().presets["krea_2_turbo"].mask_feather > 0
     assert cli.parse_args(["--feather", "0"]).feather == 0.0
+
+
+def test_ideogram_preset_is_wired_to_its_graph():
+    preset = shipped().presets["ideogram_4_6"]
+    wf = cc.load_workflow(preset, HERE)
+    assert cc.placeholders_in(wf) == []
+    kinds = {
+        preset.base_image_node.node: "LoadImage",
+        preset.mask_image_node.node: "LoadImageMask",
+        preset.global_prompt_node.node: "CLIPTextEncode",
+        preset.sampler_node: "RandomNoise",
+        preset.output_node: "SaveImage",
+    }
+    for nid, kind in kinds.items():
+        assert wf[nid]["class_type"] == kind, nid
+    comp = wf[preset.output_node]["inputs"]["images"][0]
+    assert wf[comp]["class_type"] == "ImageCompositeMasked"
+    assert wf[comp]["inputs"]["destination"] == [preset.base_image_node.node, 0]
+    # The seed lands in RandomNoise's own input, not a stray `seed` key.
+    patched = cc.patch_workflow(wf, preset, base_image="b.png", mask_image="m.png", regions_json="{}",
+                                combined_prompt="x", global_prompt="", seed=9)
+    assert patched[preset.sampler_node]["inputs"] == {"noise_seed": 9}
