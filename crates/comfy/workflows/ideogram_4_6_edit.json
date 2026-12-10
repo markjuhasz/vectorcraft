@@ -1,0 +1,240 @@
+{
+  "_comment": "Ideogram 4.6 dev region edit, tested in ComfyUI 0.48.0 (Comfy Desktop) on Apple Silicon, based on Comfy's image_ideogram_4_6_image_edit template without the Magic Prompt LoRA. Needs: diffusion_models/ideogram_4.6_int8_convrot.safetensors (UNETLoader), text_encoders/qwen3vl_8b_fp8_scaled.safetensors (CLIPLoader type ideogram4), vae/flux2-vae.safetensors, and ComfyUI with the Ideogram46Snapback node (ComfyUI master after 2026-12-09). Graph: LoadImage (4, artboard PNG) is scaled to ~1 MP on a 32 px grid (7, 8) and given as the reference image (ReferenceMultiLatent 10, which also makes the empty latent); CLIPTextEncode (6) gets the prompt with each region's comment and box; Ideogram4Scheduler (11) 12 steps, mu 1.25, std 2.25, alpha 0.25; euler, no CFG (BasicGuider 14), RandomNoise (13) seed; VAEDecode (16); Ideogram46Snapback (18) restores unchanged pixels and always keeps the edit inside the grown mask (LoadImageMask 5, GrowMask +8 px 17); ImageCompositeMasked (19) scales the result back to the export size and pastes it through the mask onto the original, so pixels outside the boxes stay identical -> SaveImage (20). Output size = input size.",
+  "1": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "ideogram_4.6_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "2": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen3vl_8b_fp8_scaled.safetensors",
+      "type": "ideogram4",
+      "device": "default"
+    }
+  },
+  "3": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "flux2-vae.safetensors"
+    }
+  },
+  "4": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "vc_base.png"
+    }
+  },
+  "5": {
+    "class_type": "LoadImageMask",
+    "inputs": {
+      "image": "vc_mask.png",
+      "channel": "red"
+    }
+  },
+  "6": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "",
+      "clip": [
+        "2",
+        0
+      ]
+    }
+  },
+  "7": {
+    "class_type": "ResizeImageMaskNode",
+    "inputs": {
+      "input": [
+        "4",
+        0
+      ],
+      "resize_type": "scale total pixels",
+      "resize_type.megapixels": 1.0,
+      "scale_method": "lanczos"
+    }
+  },
+  "8": {
+    "class_type": "ResizeImageMaskNode",
+    "inputs": {
+      "input": [
+        "7",
+        0
+      ],
+      "resize_type": "stretch to multiple",
+      "resize_type.multiple": 32,
+      "scale_method": "lanczos"
+    }
+  },
+  "9": {
+    "class_type": "GetImageSize",
+    "inputs": {
+      "image": [
+        "8",
+        0
+      ]
+    }
+  },
+  "10": {
+    "class_type": "ReferenceMultiLatent",
+    "inputs": {
+      "positive": [
+        "6",
+        0
+      ],
+      "resolution": "keep resolution",
+      "vae": [
+        "3",
+        0
+      ],
+      "images.image0": [
+        "8",
+        0
+      ]
+    }
+  },
+  "11": {
+    "class_type": "Ideogram4Scheduler",
+    "inputs": {
+      "steps": 12,
+      "width": [
+        "9",
+        0
+      ],
+      "height": [
+        "9",
+        1
+      ],
+      "mu": 1.25,
+      "std": 2.25,
+      "alpha": 0.25
+    }
+  },
+  "12": {
+    "class_type": "KSamplerSelect",
+    "inputs": {
+      "sampler_name": "euler"
+    }
+  },
+  "13": {
+    "class_type": "RandomNoise",
+    "inputs": {
+      "noise_seed": 0
+    }
+  },
+  "14": {
+    "class_type": "BasicGuider",
+    "inputs": {
+      "model": [
+        "1",
+        0
+      ],
+      "conditioning": [
+        "10",
+        0
+      ]
+    }
+  },
+  "15": {
+    "class_type": "SamplerCustomAdvanced",
+    "inputs": {
+      "noise": [
+        "13",
+        0
+      ],
+      "guider": [
+        "14",
+        0
+      ],
+      "sampler": [
+        "12",
+        0
+      ],
+      "sigmas": [
+        "11",
+        0
+      ],
+      "latent_image": [
+        "10",
+        2
+      ]
+    }
+  },
+  "16": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "15",
+        0
+      ],
+      "vae": [
+        "3",
+        0
+      ]
+    }
+  },
+  "17": {
+    "class_type": "GrowMask",
+    "inputs": {
+      "mask": [
+        "5",
+        0
+      ],
+      "expand": 8,
+      "tapered_corners": true
+    }
+  },
+  "18": {
+    "class_type": "Ideogram46Snapback",
+    "inputs": {
+      "image": [
+        "16",
+        0
+      ],
+      "reference": [
+        "4",
+        0
+      ],
+      "change_threshold": 15.0,
+      "blur": 8.0,
+      "feather": 60.0,
+      "shade_match": true,
+      "mask": [
+        "17",
+        0
+      ]
+    }
+  },
+  "19": {
+    "class_type": "ImageCompositeMasked",
+    "inputs": {
+      "destination": [
+        "4",
+        0
+      ],
+      "source": [
+        "18",
+        0
+      ],
+      "x": 0,
+      "y": 0,
+      "resize_source": true,
+      "mask": [
+        "17",
+        0
+      ]
+    }
+  },
+  "20": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "19",
+        0
+      ],
+      "filename_prefix": "vc_ai_edit_ideogram46"
+    }
+  }
+}

@@ -43,6 +43,26 @@ From the control channel or MCP: `engine.execute {command: "comfyui.edit", param
 of your own is `params.preset` as an object with the keys of the bridge's `config.yaml` and
 `workflow` set to the ComfyUI API export itself; `comfyui.status {url}` checks the server.
 
+### AI Edit panel and Ideogram 4.6
+
+*Window › AI Edit* does the same run from a panel. Select artwork, type how it should change and
+click **Add Comment**: `comfyui.comment` draws an unfilled magenta box over the selection on the
+`@ai-edit` layer (made on top, not printing, when there is none) with the text as its note, and your
+current layer and selection stay as they were. The panel lists the comments (`comfyui.comments`) with
+Select and Delete, and has the model (Krea 2 Turbo or Ideogram 4.6), a style prompt, a seed (empty:
+random), *Vectorize the result*, and the ComfyUI address with **Check** (`comfyui.status`).
+**Generate** runs in the background with progress and Cancel, like the menu item.
+
+The `ideogram_4_6` preset is Comfy Org's Ideogram 4.6 image-edit template (MIT, see ASSETS.md) in API
+format with the region mask added: Snapback restores unchanged pixels and a masked composite keeps
+everything outside the boxes identical. It needs, in ComfyUI's `models/` folder,
+`diffusion_models/ideogram_4.6_int8_convrot.safetensors`, `text_encoders/qwen3vl_8b_fp8_scaled.safetensors`
+and `vae/flux2-vae.safetensors`, and a ComfyUI with the Ideogram 4.6 nodes (0.48.0 has them). A 512 ×
+512 pt artboard takes about 2.5 minutes on Apple Silicon.
+
+The code: `crates/ui-egui/src/panels/ai_edit.rs`, with hook lines in `panels.rs`, `state.rs`,
+`lib.rs`, `app.rs` and `menus/tree.rs`; the commands are in `crates/engine/src/cmd/comfyui.rs`.
+
 ## Keeping up with upstream
 
 ```sh

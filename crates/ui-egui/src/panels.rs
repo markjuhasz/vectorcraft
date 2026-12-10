@@ -4,6 +4,7 @@
 //! Every icon panel has a body (`show_icon_panel`); its panel (≡) menu rows come from `panel_rows`.
 
 pub mod actions;
+pub mod ai_edit;
 pub mod align;
 pub mod appearance;
 pub mod artboards;
@@ -608,6 +609,7 @@ pub fn show_icon_panel(app: &mut VectorcraftApp, ui: &mut Ui, id: &str) {
         "colorThemes" => color_themes::show(app, ui),
         color_wheel::ID => color_wheel::show(app, ui),
         concept_vector::ID => concept_vector::show(app, ui),
+        ai_edit::ID => ai_edit::show(app, ui),
         links::ID => links::show(app, ui),
         preflight::ID => preflight::show(app, ui),
         asset_export::ID => asset_export::show(app, ui),

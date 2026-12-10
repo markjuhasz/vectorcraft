@@ -792,6 +792,7 @@ fn built_in_tree(english_names: bool, listed: &Listed) -> Vec<(&'static str, Vec
                 panel("Color Themes", "colorThemes"),
                 panel("Color Wheel", crate::panels::color_wheel::ID),
                 panel("Concept to Vector", crate::panels::concept_vector::ID),
+                panel("AI Edit", crate::panels::ai_edit::ID),
                 panel("CSS Properties", crate::panels::css_properties::ID),
                 panel("Document Info", "docInfo"),
                 panel("Flattener Preview", crate::panels::flattener_preview::ID),

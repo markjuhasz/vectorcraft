@@ -54,6 +54,12 @@ pub struct Preset {
     pub sampler_overrides: Map<String, Value>,
     #[serde(default = "yes")]
     pub randomize_seed: bool,
+    /// The sampler node's seed input: `seed` for KSampler, `noise_seed` for RandomNoise.
+    #[serde(default = "seed_name")]
+    pub seed_input: String,
+    /// This preset's ComfyUI server, used when a run names none.
+    #[serde(default)]
+    pub comfy_url: Option<String>,
     /// The node whose first image comes back (`SaveImage`).
     pub output_node: String,
     /// Render pixels per point.
@@ -73,11 +79,20 @@ fn yes() -> bool {
 fn two() -> f64 {
     2.0
 }
+fn seed_name() -> String {
+    "seed".into()
+}
 
 const KREA_2_TURBO_WORKFLOW: &str = include_str!("../workflows/krea_2_turbo_edit.json");
+/// From Comfy-Org's `image_ideogram_4_6_image_edit` workflow template (MIT; see ASSETS.md),
+/// converted to API format for a region edit.
+const IDEOGRAM_4_6_WORKFLOW: &str = include_str!("../workflows/ideogram_4_6_edit.json");
+
+/// The second built-in preset.
+pub const IDEOGRAM_4_6: &str = "ideogram_4_6";
 
 /// The built-in presets' names, the default first.
-pub const BUILTIN: &[&str] = &[DEFAULT_PRESET];
+pub const BUILTIN: &[&str] = &[DEFAULT_PRESET, IDEOGRAM_4_6];
 
 /// The built-in preset `name`.
 pub fn builtin(name: &str) -> Option<Preset> {
@@ -103,6 +118,8 @@ pub fn builtin(name: &str) -> Option<Preset> {
                 sampler_node: Some("13".into()),
                 sampler_overrides: sampler,
                 randomize_seed: true,
+                seed_input: seed_name(),
+                comfy_url: None,
                 output_node: "16".into(),
                 // The graph samples at about 1 MP and scales back, so this sets only the placed
                 // image's resolution.
@@ -110,7 +127,40 @@ pub fn builtin(name: &str) -> Option<Preset> {
                 mask_feather: 4.0,
             })
         }
+        "ideogram_4_6" => {
+            let workflow = serde_json::from_str::<Map<String, Value>>(IDEOGRAM_4_6_WORKFLOW).ok()?;
+            let node = |node: &str, input: &str| NodeRef { node: node.into(), input: input.into() };
+            Some(Preset {
+                description: "Ideogram 4.6 dev: reference-image edit in 12 steps; Snapback and the mask keep pixels outside the boxes identical"
+                    .into(),
+                workflow,
+                base_image_node: node("4", "image"),
+                // Also Ideogram46Snapback's mask (grown by 8 px), so the edit stays inside the boxes.
+                mask_image_node: Some(node("5", "image")),
+                region_prompt_node: None,
+                region_prompt_format: json_format(),
+                global_prompt_node: Some(node("6", "text")),
+                fold_regions_into_global: true,
+                sampler_node: Some("13".into()),
+                sampler_overrides: Map::new(),
+                randomize_seed: true,
+                seed_input: "noise_seed".into(),
+                comfy_url: None,
+                output_node: "20".into(),
+                export_scale: 1.0,
+                mask_feather: 4.0,
+            })
+        }
         _ => None,
+    }
+}
+
+/// The name a built-in preset is shown by.
+pub fn builtin_label(name: &str) -> &'static str {
+    match name {
+        "krea_2_turbo" => "Krea 2 Turbo",
+        "ideogram_4_6" => "Ideogram 4.6",
+        _ => "",
     }
 }
 
@@ -121,6 +171,11 @@ pub fn builtin_models(name: &str) -> &'static [(&'static str, &'static str)] {
             ("diffusion_models", "krea2_turbo_bf16.safetensors"),
             ("text_encoders", "qwen3vl_4b_fp8_scaled.safetensors"),
             ("vae", "qwen_image_vae.safetensors"),
+        ],
+        "ideogram_4_6" => &[
+            ("diffusion_models", "ideogram_4.6_int8_convrot.safetensors"),
+            ("text_encoders", "qwen3vl_8b_fp8_scaled.safetensors"),
+            ("vae", "flux2-vae.safetensors"),
         ],
         _ => &[],
     }
@@ -220,8 +275,8 @@ pub fn patch_workflow(preset: &Preset, run: &RunInputs<'_>) -> Result<Map<String
         let node = wf.get_mut(id).and_then(Value::as_object_mut).ok_or_else(|| Error::Preset(format!("the workflow has no sampler node `{id}`")))?;
         if let Some(inputs) = node.entry("inputs").or_insert_with(|| Value::Object(Map::new())).as_object_mut() {
             inputs.extend(preset.sampler_overrides.clone());
-            if let Some(seed) = run.seed.filter(|_| inputs.contains_key("seed")) {
-                inputs.insert("seed".into(), seed.into());
+            if let Some(seed) = run.seed.filter(|_| inputs.contains_key(&preset.seed_input)) {
+                inputs.insert(preset.seed_input.clone(), seed.into());
             }
         }
     }
@@ -259,6 +314,19 @@ mod tests {
         assert_eq!(wf["13"]["inputs"]["seed"], 42);
         assert_eq!(wf["13"]["inputs"]["steps"], 8);
         assert!(!wf.contains_key("_comment"));
+    }
+
+    #[test]
+    fn the_ideogram_preset_seeds_its_noise_and_masks_snapback() {
+        let p = builtin(IDEOGRAM_4_6).unwrap();
+        p.check().unwrap();
+        let wf = patch_workflow(&p, &inputs()).unwrap();
+        assert_eq!(wf["13"]["inputs"]["noise_seed"], 42);
+        assert_eq!(wf["5"]["inputs"]["image"], "vc_mask_ab_1.png");
+        assert_eq!(wf["18"]["class_type"], "Ideogram46Snapback");
+        assert_eq!(wf["18"]["inputs"]["mask"][0], "17", "Snapback takes the grown region mask");
+        assert_eq!(wf["17"]["inputs"]["mask"][0], "5");
+        assert_eq!(wf["20"]["class_type"], "SaveImage");
     }
 
     #[test]

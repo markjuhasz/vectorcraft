@@ -778,6 +778,8 @@ pub(super) const DENIED: &[&str] = &[
     "addon.type.fontSheet",
     "addon.type.numbers",
     "color.contrast",
+    "comfyui.comment",
+    "comfyui.comments",
     "comfyui.edit",
     "comfyui.status",
     "conceptVector.cancel",
