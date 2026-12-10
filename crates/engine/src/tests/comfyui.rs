@@ -311,7 +311,7 @@ fn sent_caption(fake: &vectorcraft_comfy::fake::Fake, n: usize) -> Value {
 }
 
 fn captioned(fake: &vectorcraft_comfy::fake::Fake) -> Value {
-    json!({"url": fake.url, "preset": "ideogram_4_6", "scale": 1, "expansion": "local", "captioner": {"url": fake.url, "model": "qwen", "freeComfy": false}})
+    json!({"url": fake.url, "preset": "ideogram_4_6", "scale": 1, "expansion": "local", "captionFormat": "layout", "captioner": {"url": fake.url, "model": "qwen", "freeComfy": false}})
 }
 
 #[test]
@@ -403,4 +403,59 @@ fn a_models_small_colour_drift_lets_the_artwork_show_through() {
     assert_eq!(changed([159, 211, 240, 255], [165, 216, 244, 255]), 0, "a lighter background is not a change");
     assert_eq!(changed([159, 211, 240, 255], [230, 69, 123, 255]), 255, "a pink petal is");
     assert!(changed([100, 100, 100, 255], [115, 100, 100, 255]) > 0);
+}
+
+#[test]
+fn an_edit_gets_ideograms_instruction_caption_with_references_named_in_slot_order() {
+    let fake = vectorcraft_comfy::fake::start("20").unwrap();
+    fake.state.lock().unwrap().caption = Some(
+        json!({"instruction_caption": {"high_level_instruction": "Image 1 with a sale banner.", "content_change_instructions": [{"type": "object_add", "desc": "Add the word Sale in red to the banner from image 1."}]}})
+            .to_string(),
+    );
+    let mut s = Session::new();
+    run(&mut s, "file.new", json!({"width": 200, "height": 100}));
+    let leaf = run(&mut s, "shape.ellipse", json!({"x": 150, "y": 60, "width": 30, "height": 30}))["id"].as_u64().unwrap();
+    run(&mut s, "comfyui.comment", json!({"text": "add the word SALE in bold red letters", "rect": [10, 10, 100, 30]}));
+    let mut p = captioned(&fake);
+    p.as_object_mut().unwrap().remove("captionFormat");
+    p["references"] = json!([leaf, {"dataBase64": red_png(), "name": "the red swatch"}]);
+    run(&mut s, "comfyui.edit", p);
+    let st = fake.state.lock().unwrap();
+    let text = st.chats[0]["messages"][1]["content"].as_array().unwrap().last().unwrap()["text"].as_str().unwrap().to_string();
+    let (two, three) = (
+        text.find("Image 2 is a reference: the ellipse #").unwrap_or(usize::MAX),
+        text.find("Image 3 is a reference: the red swatch.").unwrap_or(usize::MAX),
+    );
+    assert!(two < three && three < usize::MAX, "references named in the order they are sent: {text}");
+    let wf = &st.queued[0];
+    assert_eq!(wf["10"]["inputs"]["images.image1"][0], "vc_ref1_grid", "the first reference is image 2: right after the render");
+    let c = wf["22"]["inputs"]["value"].as_str().unwrap();
+    let keys = [
+        "instruction_caption",
+        "high_level_instruction",
+        "content_change_instructions",
+        "content_that_stay_the_same",
+        "style_change_instructions",
+        "style_that_stay_the_same",
+    ];
+    let at: Vec<usize> = keys.iter().map(|k| c.find(&format!("\"{k}\"")).unwrap_or_else(|| panic!("{k} in {c}"))).collect();
+    assert!(at.windows(2).all(|w| w[0] < w[1]), "the five keys, in Ideogram's order: {c}");
+    assert!(!c.contains("bbox"), "an instruction caption has no boxes: {c}");
+    assert!(c.contains("\\\"SALE\\\""), "the word asked for, quoted as asked: {c}");
+}
+
+#[test]
+fn a_plain_ideogram_prompt_says_what_stays_and_a_too_wide_image_is_refused() {
+    let fake = vectorcraft_comfy::fake::start("20").unwrap();
+    let mut s = Session::new();
+    run(&mut s, "file.new", json!({"width": 200, "height": 100}));
+    run(&mut s, "comfyui.comment", json!({"text": "a kite", "rect": [10, 10, 40, 30]}));
+    run(&mut s, "comfyui.edit", json!({"url": fake.url, "preset": "ideogram_4_6"}));
+    let prompt = fake.state.lock().unwrap().queued[0]["22"]["inputs"]["value"].as_str().unwrap().to_string();
+    assert!(prompt.contains("a kite") && prompt.ends_with("Everything else in image 1 stays the same."), "{prompt}");
+    let mut s = Session::new();
+    run(&mut s, "file.new", json!({"width": 1400, "height": 100}));
+    run(&mut s, "comfyui.comment", json!({"text": "a kite", "rect": [10, 10, 40, 30]}));
+    let e = s.execute("comfyui.edit", &json!({"url": fake.url, "preset": "ideogram_4_6"})).unwrap_err().to_string();
+    assert!(e.contains("6:1"), "{e}");
 }

@@ -1,0 +1,1 @@
+AI Edit's Ideogram captions follow Ideogram 4.6's own prompting guide: edits use its instruction caption, the exact words you ask for stay as written, and reference images are named by number in the order they are sent.

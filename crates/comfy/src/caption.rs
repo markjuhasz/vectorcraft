@@ -48,11 +48,13 @@ pub struct Captioner {
 /// The caption's form.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Format {
-    /// Ideogram's generation caption of the edited image: every element with VectorCraft's box.
+    /// Ideogram's edit instruction (`instruction_caption`), the caption its guide gives for any run
+    /// with reference images, an edit included: places in words, no boxes.
     #[default]
-    Layout,
-    /// Ideogram's edit instruction (`instruction_caption`): places in words, no boxes.
     Edit,
+    /// Ideogram's text-to-image caption of the edited image, every element with VectorCraft's box.
+    /// Not the guide's caption for an edit: kept to compare with.
+    Layout,
 }
 
 /// What to caption.
@@ -62,6 +64,8 @@ pub struct Request<'a> {
     /// The render sent to ComfyUI, as base64 PNG: image 1.
     pub render_b64: &'a str,
     pub references_b64: &'a [String],
+    /// What each reference is, in order (image 2, image 3…).
+    pub reference_names: &'a [String],
     /// The elements of the render, with their boxes in its frame.
     pub elements: &'a [Element],
     pub format: Format,
@@ -95,10 +99,12 @@ pub fn chat_body(model: &str, req: &Request<'_>) -> Value {
     let image = |b64: &str| json!({ "type": "image_url", "image_url": { "url": format!("data:image/png;base64,{b64}") } });
     let mut content = vec![image(req.render_b64)];
     content.extend(req.references_b64.iter().map(|b| image(b)));
-    let refs = match req.references_b64.len() {
-        0 => String::new(),
-        n => format!("Images 2 to {} are references.\n", n + 1),
-    };
+    let refs: String = (0..req.references_b64.len())
+        .map(|i| {
+            let name = req.reference_names.get(i).map_or("a reference image", String::as_str);
+            format!("Image {} is a reference: {name}.\n", i + 2)
+        })
+        .collect();
     let text = format!("{refs}Edit request for image 1:\n{}\n\nThe elements of image 1:\n{}", req.instruction.trim(), element_list(req.elements));
     content.push(json!({ "type": "text", "text": text }));
     let system = match req.format {
@@ -143,7 +149,6 @@ struct Instruction {
     high_level_instruction: String,
     content_change_instructions: Vec<Item>,
     content_that_stay_the_same: Vec<Item>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     style_change_instructions: Vec<Item>,
     style_that_stay_the_same: Vec<Item>,
 }
@@ -151,6 +156,41 @@ struct Instruction {
 #[derive(Serialize)]
 struct EditCaption {
     instruction_caption: Instruction,
+}
+
+/// The most characters a caption may have: Ideogram reads at most 2048 text tokens.
+const MAX_CAPTION_CHARS: usize = 6000;
+
+/// The exact words the instruction asks to write: each "quoted" part, and a word in capitals
+/// that follows "word", "words", "text", "saying", "reads" or "lettering".
+pub fn quoted_text(instruction: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for (open, close) in [('"', '"'), ('“', '”')] {
+        let mut rest = instruction;
+        while let Some(i) = rest.find(open) {
+            let after = &rest[i + open.len_utf8()..];
+            let Some(j) = after.find(close) else { break };
+            let t = after[..j].trim();
+            if !t.is_empty() && !out.iter().any(|o| o == t) {
+                out.push(t.to_string());
+            }
+            rest = &after[j + close.len_utf8()..];
+        }
+    }
+    let words: Vec<&str> = instruction.split_whitespace().collect();
+    for pair in words.windows(2) {
+        let cue = pair[0].trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+        let w = pair[1].trim_matches(|c: char| !c.is_alphanumeric());
+        if matches!(cue.as_str(), "word" | "words" | "text" | "saying" | "reads" | "lettering")
+            && w.chars().count() >= 2
+            && w.chars().all(|c| !c.is_lowercase())
+            && w.chars().any(char::is_alphabetic)
+            && !out.iter().any(|o| o == w)
+        {
+            out.push(w.to_string());
+        }
+    }
+    out
 }
 
 /// An edit caption from what the model wrote (`None`: it failed) and the elements: the keys in
@@ -174,32 +214,47 @@ pub fn assemble_edit(described: Option<&Value>, elements: &[Element], instructio
         change = elements
             .iter()
             .filter_map(|e| match &e.kind {
-                Kind::Edit { instruction } => {
-                    Some(Item { kind: "object_reference:object_modify".into(), desc: format!("In the {} area: {instruction}", place_words(&e.bbox)) })
-                }
+                Kind::Edit { instruction } => Some(Item {
+                    kind: "object_reference:object_modify".into(),
+                    desc: format!("In the {} area of image 1: {instruction}", place_words(&e.bbox)),
+                }),
                 Kind::Kept { .. } => None,
             })
             .collect();
+    }
+    // The exact words asked for reach Ideogram as asked, quoted: a model may reword or recase them.
+    for t in quoted_text(instruction) {
+        let quoted = format!("\"{t}\"");
+        if !change.iter().any(|c| c.desc.contains(&quoted))
+            && let Some(first) = change.first_mut()
+        {
+            first.desc = format!("{} The text reads {quoted}, exactly.", first.desc.trim_end());
+        }
     }
     let mut same = items("style_that_stay_the_same");
     if same.is_empty() {
         same.push(Item { kind: "style_reference".into(), desc: "The style of image 1: its flat colour fills, edges and palette.".into() });
     }
-    let caption = EditCaption {
+    let mut caption = EditCaption {
         instruction_caption: Instruction {
             high_level_instruction: d
                 .and_then(|d| d.get("high_level_instruction"))
                 .and_then(Value::as_str)
                 .map(str::trim)
                 .filter(|t| !t.is_empty())
-                .map_or_else(|| format!("{} Everything else stays as it is.", instruction.trim()), str::to_string),
+                .map_or_else(|| format!("{} Everything else in image 1 stays as it is.", instruction.trim()), str::to_string),
             content_change_instructions: change,
             content_that_stay_the_same: items("content_that_stay_the_same"),
             style_change_instructions: items("style_change_instructions"),
             style_that_stay_the_same: same,
         },
     };
-    serde_json::to_string(&caption).unwrap_or_default()
+    // Too long for Ideogram's text budget: what stays goes first, from the end of its list.
+    let mut text = serde_json::to_string(&caption).unwrap_or_default();
+    while text.chars().count() > MAX_CAPTION_CHARS && caption.instruction_caption.content_that_stay_the_same.pop().is_some() {
+        text = serde_json::to_string(&caption).unwrap_or_default();
+    }
+    text
 }
 
 /// The caption of `req` from what the model wrote (`None`: it failed).
@@ -277,7 +332,14 @@ mod tests {
     }
 
     fn req<'a>(els: &'a [Element], refs: &'a [String], format: Format) -> Request<'a> {
-        Request { instruction: "In the top left area: make the mug teal", render_b64: "AAAA", references_b64: refs, elements: els, format }
+        Request {
+            instruction: "In the top left area: make the mug teal",
+            render_b64: "AAAA",
+            references_b64: refs,
+            reference_names: &[],
+            elements: els,
+            format,
+        }
     }
 
     #[test]
@@ -317,7 +379,38 @@ mod tests {
         );
         assert!(at("\"type\"") < at("\"desc\""), "{c}");
         let fallback = assemble_edit(None, &els(), "make it teal");
-        assert!(fallback.contains("In the top left area: make the mug teal"), "{fallback}");
+        assert!(fallback.contains("In the top left area of image 1: make the mug teal"), "{fallback}");
+        assert!(fallback.contains("\"style_change_instructions\":[]"), "all five keys, an empty list too: {fallback}");
+    }
+
+    #[test]
+    fn the_exact_words_asked_for_are_quoted_as_asked() {
+        assert_eq!(quoted_text("add the word SALE in bold red letters"), vec!["SALE"]);
+        assert_eq!(quoted_text("write “Grand Opening” and the text \"10% off\""), vec!["10% off", "Grand Opening"]);
+        assert!(quoted_text("add the word sale").is_empty(), "no capitals and no quotes: nothing to hold to");
+        // The model wrote the word in lower case: the caption still carries it as asked.
+        let model = json!({"instruction_caption": {"content_change_instructions": [{"type": "object_add", "desc": "Add the word sale in red on the banner from image 1."}]}});
+        let c = assemble_edit(Some(&model), &els(), "In the top area: add the word SALE in bold red letters");
+        assert!(c.contains("The text reads \\\"SALE\\\", exactly."), "{c}");
+        let kept = json!({"instruction_caption": {"content_change_instructions": [{"type": "object_add", "desc": "Add \"SALE\" in bold red."}]}});
+        assert!(!assemble_edit(Some(&kept), &els(), "add the word SALE").contains("text reads"), "already quoted: left as it is");
+    }
+
+    #[test]
+    fn references_are_named_by_their_place_and_a_long_caption_is_cut_from_what_stays() {
+        let (els, refs) = (els(), vec!["BBBB".to_string(), "CCCC".to_string()]);
+        let names = vec!["the selected artwork #4".to_string(), "leaves.png".to_string()];
+        let mut r = req(&els, &refs, Format::Edit);
+        r.reference_names = &names;
+        let body = chat_body("m", &r);
+        let content = body["messages"][1]["content"].as_array().unwrap();
+        assert_eq!(content[1]["image_url"]["url"], "data:image/png;base64,BBBB", "image 2 is the first reference");
+        let text = content[3]["text"].as_str().unwrap();
+        assert!(text.contains("Image 2 is a reference: the selected artwork #4.") && text.contains("Image 3 is a reference: leaves.png."), "{text}");
+        let long: Vec<Value> = (0..200).map(|i| json!({"type": "object_reference:object_same", "desc": format!("Object {i} from image 1, unchanged, with a long description of its look.")})).collect();
+        let c = assemble_edit(Some(&json!({"content_that_stay_the_same": long})), &els, "x");
+        assert!(c.chars().count() <= 6000, "{}", c.len());
+        assert!(c.contains("\"content_that_stay_the_same\":[") && c.contains("Object 0 "), "the first ones are kept");
     }
 
     #[test]
