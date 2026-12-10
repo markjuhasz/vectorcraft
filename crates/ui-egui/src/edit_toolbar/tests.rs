@@ -386,12 +386,12 @@ fn the_commands_add_move_remove_and_reset_tools() {
     let mut app = app();
     let shipped = slots(&app);
     // At the end; the toolbar's slots come back.
-    let r = app.run("toolbar.addTool", json!({"tool": "artboard"})).unwrap();
+    let r = app.run("toolbar.addTool", json!({"tool": "measureInspect"})).unwrap();
     assert_eq!(r, json!(slots(&app)));
-    assert_eq!(slots(&app).last().unwrap(), &["artboard"]);
+    assert_eq!(slots(&app).last().unwrap(), &["measureInspect"]);
     // Before the first slot, moved out of its group.
     app.run("toolbar.addTool", json!({"tool": "magicWand", "slot": 0})).unwrap();
-    assert_eq!(&slots(&app)[..3], [&["magicWand"][..], &["selection"], &["directSelection", "groupSelection"]]);
+    assert_eq!(&slots(&app)[..3], [&["magicWand"][..], &["selection"], &["directSelection", "groupSelection", "artboard"]]);
     assert_eq!(slots(&app)[3], ["lasso", "enclosingLasso", "polygonalLasso"]);
     // After a slot, and into a group (last), moved out of the Rectangle group.
     app.run("toolbar.addTool", json!({"tool": "slice", "slot": 1, "place": "after"})).unwrap();
@@ -437,8 +437,8 @@ fn the_commands_add_move_remove_and_reset_tools() {
     assert_eq!(app.run("toolbar.reset", json!({})).unwrap(), json!(shipped));
     assert!(app.ui.toolbar_edits.basic.is_none() && app.ui.toolbar_edits.advanced.is_some());
     // An edit that gives back the shipped toolbar forgets the edits.
-    app.run("toolbar.addTool", json!({"tool": "artboard"})).unwrap();
-    app.run("toolbar.removeTool", json!({"tool": "artboard"})).unwrap();
+    app.run("toolbar.addTool", json!({"tool": "measureInspect"})).unwrap();
+    app.run("toolbar.removeTool", json!({"tool": "measureInspect"})).unwrap();
     assert!(app.ui.toolbar_edits.basic.is_none());
     // Everything out, then a tool back: it starts its own category.
     for tool in shipped.iter().flatten() {
