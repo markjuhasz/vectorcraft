@@ -23,6 +23,7 @@ pub mod caption;
 pub mod client;
 #[cfg(all(feature = "fake-server", not(target_arch = "wasm32")))]
 pub mod fake;
+pub mod layout;
 pub mod mask;
 pub mod preset;
 pub mod regions;

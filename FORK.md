@@ -83,7 +83,17 @@ on this computer, such as Splash with a Qwen model: set its address and model id
 panel (kept in `AI Edit.json` next to the preferences). A run asks ComfyUI to free its memory
 (optional), asks the server for Ideogram's JSON caption from the instruction and the render, checks
 the JSON, then always asks the server to release its model (`POST /v1/memory/release`), on errors and
-Cancel too. A caption that fails falls back to the plain prompt, with a status message. The caption
+Cancel too. A caption that fails falls back to the plain prompt, with a status message. **Boxes are VectorCraft's, never the model's.** The default caption (*Layout*) is Ideogram's
+generation caption of the edited image: every element has a `bbox` of `[y_min, x_min, y_max,
+x_max]` on the 0–1000 grid of the very image sent to ComfyUI, computed in `crates/comfy/src/layout.rs`
+from the edit areas and the artwork's main objects (top-level objects, clipped to the frame; tiny
+ones, the background, hidden and `@ai-edit` layers, and objects inside an edit area left out; at
+most 16, edit areas first). The model gets the elements by id with their places in words and writes
+only their descriptions; the caption is assembled with our boxes and the keys in Ideogram's order,
+and any box the model writes is dropped. A reply that can't be read still sends our boxes with your
+instructions. *Edit instruction* sends an `instruction_caption` instead (places in words, no
+boxes). `boxesOverlay: <folder>` saves each image sent and the same with its boxes drawn
+(`<artboard>_sent.png`, `<artboard>_boxes.png`). The caption
 used is shown in the popover and the panel, to change and run again (`caption`). The default is the
 local captioner once it is set up, else Off.
 

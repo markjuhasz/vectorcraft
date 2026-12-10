@@ -1,0 +1,1 @@
+AI Edit's Ideogram captions now place every element with boxes VectorCraft computes from the artwork itself, on Ideogram's own grid, so edits land exactly where they were marked; the local model only describes them. Edited areas no longer leave a faint lighter square round the change.

@@ -1,22 +1,32 @@
-//! The local captioner: an OpenAI-style chat server (such as Splash running a Qwen model) turns
-//! an edit request and the render into the JSON caption Ideogram 4.6 reads, in seconds instead of
-//! the minutes the in-graph Magic Prompt node takes.
+//! The local captioner: an OpenAI-style chat server (such as Splash running a Qwen model) writes
+//! the words of the JSON caption Ideogram 4.6 reads, in seconds instead of the minutes the
+//! in-graph Magic Prompt node takes.
 //!
 //! A caption is one round trip: optionally ask ComfyUI to free its memory (`POST /free`), send
 //! `POST /v1/chat/completions` (the server loads its model on demand), then always ask the server
 //! to unload it again (`POST /v1/memory/release`), on success, failure and cancel alike, so
 //! ComfyUI gets the memory back. The server itself keeps running: it is never started or stopped
 //! here.
+//!
+//! The model never places anything. It gets the elements VectorCraft found, each with its id and
+//! its place in words ([`crate::layout`]), and writes descriptions keyed by id; the caption is
+//! then assembled here with VectorCraft's own boxes ([`Format::Layout`]), or as an edit
+//! instruction with places in words only ([`Format::Edit`]), its keys in Ideogram's order.
 
 use std::sync::mpsc;
 use std::time::Duration;
 
+use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::layout::{Element, Kind, element_list, place_words};
 use crate::{Error, Result};
 
-/// The instructions the captioner follows (written for VectorCraft; see ASSETS.md).
-pub const SYSTEM_PROMPT: &str = include_str!("../caption_prompt.md");
+/// The instructions for a layout caption (written for VectorCraft; see ASSETS.md).
+pub const LAYOUT_PROMPT: &str = include_str!("../caption_layout_prompt.md");
+
+/// The instructions for an edit caption (written for VectorCraft; see ASSETS.md).
+pub const EDIT_PROMPT: &str = include_str!("../caption_edit_prompt.md");
 
 /// How long a caption may take, the model's load included.
 const CHAT_TIMEOUT: Duration = Duration::from_secs(600);
@@ -33,6 +43,28 @@ pub struct Captioner {
     pub model: String,
     /// Ask ComfyUI to unload its models first, so both fit in memory.
     pub free_comfy: bool,
+}
+
+/// The caption's form.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Format {
+    /// Ideogram's generation caption of the edited image: every element with VectorCraft's box.
+    #[default]
+    Layout,
+    /// Ideogram's edit instruction (`instruction_caption`): places in words, no boxes.
+    Edit,
+}
+
+/// What to caption.
+pub struct Request<'a> {
+    /// The user's instruction(s), with where each area is.
+    pub instruction: &'a str,
+    /// The render sent to ComfyUI, as base64 PNG: image 1.
+    pub render_b64: &'a str,
+    pub references_b64: &'a [String],
+    /// The elements of the render, with their boxes in its frame.
+    pub elements: &'a [Element],
+    pub format: Format,
 }
 
 /// What the captioner is doing, for progress.
@@ -57,51 +89,125 @@ fn post(agent: &ureq::Agent, url: &str, body: &Value) -> Result<(u16, Vec<u8>)> 
     Ok((status, bytes))
 }
 
-/// The chat request for `request`, with the render (a base64 PNG) as image 1 and the references
-/// after it.
-pub fn chat_body(model: &str, request: &str, render_b64: Option<&str>, references_b64: &[String]) -> Value {
+/// The chat request: the render as image 1, the references after it, then the instruction and
+/// the list of elements with their ids and places.
+pub fn chat_body(model: &str, req: &Request<'_>) -> Value {
     let image = |b64: &str| json!({ "type": "image_url", "image_url": { "url": format!("data:image/png;base64,{b64}") } });
-    let mut content = vec![];
-    let text = match render_b64 {
-        Some(r) => {
-            content.push(image(r));
-            content.extend(references_b64.iter().map(|b| image(b)));
-            let refs = match references_b64.len() {
-                0 => String::new(),
-                n => format!(" Images 2 to {} are references.", n + 1),
-            };
-            format!("Edit request for image 1:{refs} {request}")
-        }
-        None => format!("New image. Request: {request}"),
+    let mut content = vec![image(req.render_b64)];
+    content.extend(req.references_b64.iter().map(|b| image(b)));
+    let refs = match req.references_b64.len() {
+        0 => String::new(),
+        n => format!("Images 2 to {} are references.\n", n + 1),
     };
+    let text = format!("{refs}Edit request for image 1:\n{}\n\nThe elements of image 1:\n{}", req.instruction.trim(), element_list(req.elements));
     content.push(json!({ "type": "text", "text": text }));
+    let system = match req.format {
+        Format::Layout => LAYOUT_PROMPT,
+        Format::Edit => EDIT_PROMPT,
+    };
     json!({
         "model": model,
         "messages": [
-            { "role": "system", "content": SYSTEM_PROMPT },
+            { "role": "system", "content": system },
             { "role": "user", "content": content },
         ],
-        "temperature": 0.7,
+        "temperature": 0.4,
         "response_format": { "type": "json_object" },
         "reasoning_effort": "none",
     })
 }
 
-/// The caption in a chat reply, checked: a JSON object that is an Ideogram edit caption
-/// (`instruction_caption`) or a new-image one (`high_level_description`), compacted.
-pub fn caption_of(reply: &[u8]) -> Result<String> {
+/// The JSON object the model wrote in a chat reply (a code fence round it is taken off).
+pub fn described(reply: &[u8]) -> Result<Value> {
     let v: Value = serde_json::from_slice(reply).map_err(|e| Error::Server(format!("captioner sent a reply that is not JSON: {e}")))?;
     let text =
         v.pointer("/choices/0/message/content").and_then(Value::as_str).ok_or_else(|| Error::Server("captioner's reply holds no message".into()))?;
     let text = text.trim();
-    // Some models still wrap it in a code fence.
     let text = text.strip_prefix("```json").or_else(|| text.strip_prefix("```")).map_or(text, |t| t.trim_end().trim_end_matches("```")).trim();
-    let caption: Value = serde_json::from_str(text).map_err(|e| Error::Server(format!("captioner wrote a caption that is not JSON: {e}")))?;
-    let ok = caption.get("instruction_caption").is_some_and(Value::is_object) || caption.get("high_level_description").is_some_and(Value::is_string);
-    if !ok {
-        return Err(Error::Server("captioner wrote JSON that is not an Ideogram caption".into()));
+    let d: Value = serde_json::from_str(text).map_err(|e| Error::Server(format!("captioner wrote a caption that is not JSON: {e}")))?;
+    if !d.is_object() {
+        return Err(Error::Server("captioner wrote JSON that is not an object".into()));
     }
-    Ok(caption.to_string())
+    Ok(d)
+}
+
+#[derive(Serialize)]
+struct Item {
+    #[serde(rename = "type")]
+    kind: String,
+    desc: String,
+}
+
+#[derive(Serialize)]
+struct Instruction {
+    high_level_instruction: String,
+    content_change_instructions: Vec<Item>,
+    content_that_stay_the_same: Vec<Item>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    style_change_instructions: Vec<Item>,
+    style_that_stay_the_same: Vec<Item>,
+}
+
+#[derive(Serialize)]
+struct EditCaption {
+    instruction_caption: Instruction,
+}
+
+/// An edit caption from what the model wrote (`None`: it failed) and the elements: the keys in
+/// Ideogram's order, each area to change named where it is when the model left it out.
+pub fn assemble_edit(described: Option<&Value>, elements: &[Element], instruction: &str) -> String {
+    let d = described.map(|d| d.get("instruction_caption").unwrap_or(d));
+    let items = |key: &str| -> Vec<Item> {
+        d.and_then(|d| d.get(key))
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|i| {
+                let desc = i.get("desc").and_then(Value::as_str)?.trim().to_string();
+                let kind = i.get("type").and_then(Value::as_str).unwrap_or("object_reference:object_modify").to_string();
+                (!desc.is_empty()).then_some(Item { kind, desc })
+            })
+            .collect()
+    };
+    let mut change = items("content_change_instructions");
+    if change.is_empty() {
+        change = elements
+            .iter()
+            .filter_map(|e| match &e.kind {
+                Kind::Edit { instruction } => {
+                    Some(Item { kind: "object_reference:object_modify".into(), desc: format!("In the {} area: {instruction}", place_words(&e.bbox)) })
+                }
+                Kind::Kept { .. } => None,
+            })
+            .collect();
+    }
+    let mut same = items("style_that_stay_the_same");
+    if same.is_empty() {
+        same.push(Item { kind: "style_reference".into(), desc: "The style of image 1: its flat colour fills, edges and palette.".into() });
+    }
+    let caption = EditCaption {
+        instruction_caption: Instruction {
+            high_level_instruction: d
+                .and_then(|d| d.get("high_level_instruction"))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|t| !t.is_empty())
+                .map_or_else(|| format!("{} Everything else stays as it is.", instruction.trim()), str::to_string),
+            content_change_instructions: change,
+            content_that_stay_the_same: items("content_that_stay_the_same"),
+            style_change_instructions: items("style_change_instructions"),
+            style_that_stay_the_same: same,
+        },
+    };
+    serde_json::to_string(&caption).unwrap_or_default()
+}
+
+/// The caption of `req` from what the model wrote (`None`: it failed).
+pub fn assemble(req: &Request<'_>, described: Option<&Value>) -> String {
+    match req.format {
+        Format::Layout => crate::layout::assemble(described, req.elements, req.instruction),
+        Format::Edit => assemble_edit(described, req.elements, req.instruction),
+    }
 }
 
 /// Asks the captioner at `url` to unload its model, waiting at most a few seconds: for an app
@@ -113,16 +219,11 @@ pub fn release(url: &str) {
 }
 
 impl Captioner {
-    /// The caption for `request` over the render (base64 PNG) and references. `progress` hears
-    /// each stage; answering `false` cancels. The server's model is released whatever happens.
-    pub fn caption(
-        &self,
-        comfy_url: &str,
-        request: &str,
-        render_b64: Option<&str>,
-        references_b64: &[String],
-        progress: &dyn Fn(Stage) -> bool,
-    ) -> Result<String> {
+    /// The caption of `req`, assembled from the model's descriptions and VectorCraft's boxes.
+    /// `progress` hears each stage; answering `false` cancels. The server's model is released
+    /// whatever happens. A failure is the model's: [`assemble`] with `None` makes a caption
+    /// without it.
+    pub fn caption(&self, comfy_url: &str, req: &Request<'_>, progress: &dyn Fn(Stage) -> bool) -> Result<String> {
         let base = crate::server_url(Some(&self.url))?;
         let quick = agent(Duration::from_secs(60));
         if self.free_comfy {
@@ -132,7 +233,7 @@ impl Captioner {
             // Best effort: a ComfyUI that can't free its memory may still leave enough.
             let _ = post(&quick, &format!("{comfy_url}/free"), &json!({ "unload_models": true, "free_memory": true }));
         }
-        let body = chat_body(&self.model, request, render_b64, references_b64);
+        let body = chat_body(&self.model, req);
         let url = format!("{base}/v1/chat/completions");
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
@@ -156,10 +257,10 @@ impl Captioner {
             let excerpt: String = String::from_utf8_lossy(&bytes).chars().take(300).collect();
             return Err(Error::Server(format!("captioner refused the request: HTTP {status} {excerpt}")));
         }
-        let caption = caption_of(&bytes)?;
+        let d = described(&bytes)?;
         // The caption is good even if the release failed; the next release frees the memory.
         drop(released);
-        Ok(caption)
+        Ok(assemble(req, Some(&d)))
     }
 }
 
@@ -171,11 +272,24 @@ mod tests {
         Captioner { url: url.into(), model: "qwen".into(), free_comfy: true }
     }
 
+    fn els() -> Vec<Element> {
+        vec![Element { id: "e1".into(), kind: Kind::Edit { instruction: "make the mug teal".into() }, bbox: [100, 100, 400, 300], px: [0; 4] }]
+    }
+
+    fn req<'a>(els: &'a [Element], refs: &'a [String], format: Format) -> Request<'a> {
+        Request { instruction: "In the top left area: make the mug teal", render_b64: "AAAA", references_b64: refs, elements: els, format }
+    }
+
     #[test]
-    fn a_caption_frees_comfyui_asks_and_releases() {
+    fn a_caption_frees_comfyui_asks_and_releases_with_our_boxes() {
         let fake = crate::fake::start("20").unwrap();
-        let c = captioner(&fake.url).caption(&fake.url, "make the mug teal", Some("AAAA"), &["BBBB".into()], &|_| true).unwrap();
-        assert!(c.contains("instruction_caption"), "{c}");
+        fake.state.lock().unwrap().caption = Some(
+            json!({"high_level_description": "A teal mug.", "elements": {"e1": {"desc": "A teal mug.", "bbox": [0, 0, 1000, 1000]}}}).to_string(),
+        );
+        let (els, refs) = (els(), vec!["BBBB".to_string()]);
+        let c = captioner(&fake.url).caption(&fake.url, &req(&els, &refs, Format::Layout), &|_| true).unwrap();
+        let v: Value = serde_json::from_str(&c).unwrap();
+        assert_eq!(v["compositional_deconstruction"]["elements"][0]["bbox"], json!([100, 100, 400, 300]), "{c}");
         let st = fake.state.lock().unwrap();
         assert_eq!(st.calls, vec!["/free", "/v1/chat/completions", "/v1/memory/release"]);
         let chat = &st.chats[0];
@@ -184,40 +298,56 @@ mod tests {
         let content = chat["messages"][1]["content"].as_array().unwrap();
         assert_eq!(content.len(), 3, "the render, the reference and the text");
         assert_eq!(content[0]["image_url"]["url"], "data:image/png;base64,AAAA");
-        assert!(content[2]["text"].as_str().unwrap().contains("make the mug teal"));
-        assert!(chat["messages"][0]["content"].as_str().unwrap().contains("flat vector style"));
+        let text = content[2]["text"].as_str().unwrap();
+        assert!(text.contains("make the mug teal") && text.contains("e1: the area to change, top left"), "{text}");
+        assert!(!text.contains("100, 100"), "the model gets no numbers to copy or change: {text}");
+        assert!(chat["messages"][0]["content"].as_str().unwrap().contains("Never write coordinates"));
+    }
+
+    #[test]
+    fn an_edit_caption_keeps_ideograms_key_order() {
+        let model = json!({"instruction_caption": {"style_that_stay_the_same": [{"type": "style_reference", "desc": "Flat."}], "high_level_instruction": "Teal mug.", "content_change_instructions": [{"desc": "The mug turns teal.", "type": "object_reference:object_modify"}]}});
+        let c = assemble_edit(Some(&model), &els(), "x");
+        let at = |k: &str| c.find(k).unwrap();
+        assert!(
+            at("high_level_instruction") < at("content_change_instructions")
+                && at("content_change_instructions") < at("content_that_stay_the_same")
+                && at("content_that_stay_the_same") < at("style_that_stay_the_same"),
+            "{c}"
+        );
+        assert!(at("\"type\"") < at("\"desc\""), "{c}");
+        let fallback = assemble_edit(None, &els(), "make it teal");
+        assert!(fallback.contains("In the top left area: make the mug teal"), "{fallback}");
     }
 
     #[test]
     fn a_failure_or_a_bad_caption_still_releases_the_model() {
+        let (els, refs) = (els(), vec![]);
         let fake = crate::fake::start("20").unwrap();
         fake.state.lock().unwrap().caption_fails = true;
-        let e = captioner(&fake.url).caption(&fake.url, "x", None, &[], &|_| true).unwrap_err().to_string();
+        let e = captioner(&fake.url).caption(&fake.url, &req(&els, &refs, Format::Layout), &|_| true).unwrap_err().to_string();
         assert!(e.contains("500"), "{e}");
         assert_eq!(fake.state.lock().unwrap().calls.last().map(String::as_str), Some("/v1/memory/release"));
 
         let fake = crate::fake::start("20").unwrap();
         fake.state.lock().unwrap().caption = Some("Sure! Here is a caption: a teal mug".into());
-        let e = captioner(&fake.url).caption(&fake.url, "x", None, &[], &|_| true).unwrap_err().to_string();
+        let e = captioner(&fake.url).caption(&fake.url, &req(&els, &refs, Format::Layout), &|_| true).unwrap_err().to_string();
         assert!(e.contains("not JSON"), "{e}");
         assert_eq!(fake.state.lock().unwrap().calls.last().map(String::as_str), Some("/v1/memory/release"));
-
-        let fake = crate::fake::start("20").unwrap();
-        fake.state.lock().unwrap().caption = Some("{\"cat\": 1}".into());
-        assert!(captioner(&fake.url).caption(&fake.url, "x", None, &[], &|_| true).is_err());
     }
 
     #[test]
     fn a_cancel_releases_the_model_too() {
+        let (els, refs) = (els(), vec![]);
         let fake = crate::fake::start("20").unwrap();
-        let e = captioner(&fake.url).caption(&fake.url, "x", None, &[], &|s| !matches!(s, Stage::Writing(_))).unwrap_err();
+        let e = captioner(&fake.url).caption(&fake.url, &req(&els, &refs, Format::Edit), &|s| !matches!(s, Stage::Writing(_))).unwrap_err();
         assert!(matches!(e, Error::Cancelled));
         assert!(fake.state.lock().unwrap().calls.iter().any(|c| c == "/v1/memory/release"));
     }
 
     #[test]
-    fn a_fenced_caption_is_unwrapped() {
+    fn a_fenced_reply_is_unwrapped() {
         let reply = json!({ "choices": [{ "message": { "content": "```json\n{\"high_level_description\": \"a kite\"}\n```" } }] });
-        assert_eq!(caption_of(reply.to_string().as_bytes()).unwrap(), "{\"high_level_description\":\"a kite\"}");
+        assert_eq!(described(reply.to_string().as_bytes()).unwrap(), json!({"high_level_description": "a kite"}));
     }
 }

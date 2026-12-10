@@ -67,6 +67,9 @@ class Region(BaseModel):
     bbox_xyxy: list[int]
     bbox_xywh: list[int]
     bbox_norm: list[float]
+    # Ideogram's convention: [y_min, x_min, y_max, x_max], integers on a 0-1000 grid of the image,
+    # rounded outwards (the same as the app's crates/comfy/src/layout.rs).
+    bbox_ideogram: list[int]
 
 
 class EditRegions(BaseModel):
@@ -194,6 +197,7 @@ def build_regions(
                 bbox_xyxy=[x0, y0, x1, y1],
                 bbox_xywh=[x0, y0, x1 - x0, y1 - y0],
                 bbox_norm=[round(x0 / px_w, 4), round(y0 / px_h, 4), round(x1 / px_w, 4), round(y1 / px_h, 4)],
+                bbox_ideogram=grid_box((x0, y0, x1, y1), px_w, px_h),
             )
         )
     return EditRegions(
@@ -219,8 +223,30 @@ def make_mask(regions: EditRegions, feather: float = 0.0) -> Image.Image:
     return img
 
 
+def grid_box(px: tuple[int, int, int, int], w: int, h: int) -> list[int]:
+    """[x0, y0, x1, y1] pixels of a w x h image -> Ideogram's [y_min, x_min, y_max, x_max] on 0-1000."""
+    import math
+
+    x0, y0, x1, y1 = px
+    lo = lambda v, size: min(999, max(0, math.floor(v * 1000 / max(size, 1) + 1e-9)))  # noqa: E731
+    hi = lambda v, size: min(1000, max(1, math.ceil(v * 1000 / max(size, 1) - 1e-9)))  # noqa: E731
+    ymin, xmin = lo(y0, h), lo(x0, w)
+    return [ymin, xmin, max(hi(y1, h), ymin + 1), max(hi(x1, w), xmin + 1)]
+
+
+def place_words(r: Region) -> str:
+    """Where a region sits, in words: a model reads these, never guesses from numbers."""
+    ymin, xmin, ymax, xmax = r.bbox_ideogram
+    third = lambda v: 0 if v < 1 / 3 else (1 if v < 2 / 3 else 2)  # noqa: E731
+    cy, cx = (ymin + ymax) / 2000, (xmin + xmax) / 2000
+    names = ["top left", "top", "top right", "left", "centre", "right", "bottom left", "bottom", "bottom right"]
+    return names[third(cy) * 3 + third(cx)]
+
+
 def combined_prompt(regions: EditRegions) -> str:
-    """One text prompt for models without per-region prompting: the global style, then each region's ask."""
+    """One text prompt for models without per-region prompting: the global style, then each region's ask
+    with where it is in words. No coordinates: an x-first 0-1 box in a prompt reads as Ideogram's
+    y-first 0-1000 grid turned on its side."""
     parts = [regions.global_prompt] if regions.global_prompt else []
-    parts += [f"[{r.id} at {r.bbox_norm}] {r.comment}" for r in regions.regions if r.comment]
+    parts += [f"In the {place_words(r)} area: {r.comment}" for r in regions.regions if r.comment]
     return "\n".join(parts)

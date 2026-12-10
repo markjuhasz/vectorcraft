@@ -303,3 +303,104 @@ fn edit_selection_edits_the_selections_area_without_a_comment_box() {
     run(&mut s, "select.set", json!({"ids": []}));
     assert!(s.execute("comfyui.editSelection", &json!({"url": fake.url, "prompt": "x"})).unwrap_err().to_string().contains("select"));
 }
+
+/// The Ideogram caption the run sent (node 22's text), parsed.
+fn sent_caption(fake: &vectorcraft_comfy::fake::Fake, n: usize) -> Value {
+    let st = fake.state.lock().unwrap();
+    serde_json::from_str(st.queued[n]["22"]["inputs"]["value"].as_str().unwrap()).unwrap()
+}
+
+fn captioned(fake: &vectorcraft_comfy::fake::Fake) -> Value {
+    json!({"url": fake.url, "preset": "ideogram_4_6", "scale": 1, "expansion": "local", "captioner": {"url": fake.url, "model": "qwen", "freeComfy": false}})
+}
+
+#[test]
+fn the_layout_caption_has_our_boxes_where_the_shapes_are_and_drops_the_models() {
+    let fake = vectorcraft_comfy::fake::start("20").unwrap();
+    // The model "places" everything over the whole image: those boxes must not reach Ideogram.
+    fake.state.lock().unwrap().caption = Some(
+        json!({"high_level_description": "Sky.", "elements": {"e1": {"desc": "A red kite.", "bbox": [0, 0, 1000, 1000]}, "e2": "A yellow sun."},
+               "compositional_deconstruction": {"elements": [{"type": "obj", "bbox": [500, 500, 600, 600], "desc": "x"}]}})
+        .to_string(),
+    );
+    let mut s = Session::new();
+    run(&mut s, "file.new", json!({"width": 400, "height": 200}));
+    run(&mut s, "shape.ellipse", json!({"x": 300, "y": 140, "width": 80, "height": 50}));
+    run(&mut s, "comfyui.comment", json!({"text": "a red kite", "rect": [10, 10, 60, 40]}));
+    let r = run(&mut s, "comfyui.edit", captioned(&fake));
+    let c = sent_caption(&fake, 0);
+    let els = c["compositional_deconstruction"]["elements"].as_array().unwrap();
+    assert_eq!(els.len(), 2, "{c}");
+    let b = |i: usize| -> Vec<u64> { els[i]["bbox"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap()).collect() };
+    // [y_min, x_min, y_max, x_max] on 0–1000: the kite area at the top left, 10..50 pt down, 10..70 across.
+    assert_eq!(b(0), vec![50, 25, 250, 175], "{c}");
+    assert_eq!(els[0]["desc"], "A red kite.");
+    // The ellipse at the bottom right: 140..190 down of 200, 300..380 across of 400.
+    assert_eq!(b(1), vec![700, 750, 950, 950], "{c}");
+    assert!(r["artboards"][0]["caption"].as_str().unwrap().contains("[50,25,250,175]"));
+    // The model got no numbers: only ids and places in words.
+    let st = fake.state.lock().unwrap();
+    let text = st.chats[0]["messages"][1]["content"].as_array().unwrap().last().unwrap()["text"].as_str().unwrap().to_string();
+    assert!(text.contains("e1: the area to change, top left") && text.contains("e2: an existing Ellipse"), "{text}");
+}
+
+#[test]
+fn per_area_boxes_are_in_the_cropped_frame_and_the_scale_changes_none() {
+    let boxes = |mode: &str, scale: u32| -> Vec<Value> {
+        let fake = vectorcraft_comfy::fake::start("20").unwrap();
+        let mut s = Session::new();
+        run(&mut s, "file.new", json!({"width": 1000, "height": 1000}));
+        run(&mut s, "comfyui.comment", json!({"text": "a boat", "rect": [800, 800, 100, 100]}));
+        let mut p = captioned(&fake);
+        p["mode"] = json!(mode);
+        p["scale"] = json!(scale);
+        run(&mut s, "comfyui.edit", p);
+        sent_caption(&fake, 0)["compositional_deconstruction"]["elements"].as_array().unwrap().iter().map(|e| e["bbox"].clone()).collect()
+    };
+    assert_eq!(boxes("whole", 1), vec![json!([800, 800, 900, 900])]);
+    assert_eq!(boxes("whole", 2), boxes("whole", 1), "the export scale changes no box");
+    // Per area the frame is the box with 64 pt round it (clipped to the artboard): 736..964.
+    let b = boxes("areas", 1);
+    let n: Vec<u64> = b[0].as_array().unwrap().iter().map(|v| v.as_u64().unwrap()).collect();
+    assert!(n[0] > 250 && n[0] < 300 && n[2] > 700 && n[2] < 750, "the box sits in the middle of its own frame: {n:?}");
+}
+
+#[test]
+fn a_failed_caption_still_sends_our_boxes_and_the_instruction() {
+    let fake = vectorcraft_comfy::fake::start("20").unwrap();
+    fake.state.lock().unwrap().caption = Some("not json at all".into());
+    let mut s = Session::new();
+    run(&mut s, "file.new", json!({"width": 200, "height": 100}));
+    run(&mut s, "comfyui.comment", json!({"text": "a moon", "rect": [150, 10, 40, 30]}));
+    let r = run(&mut s, "comfyui.edit", captioned(&fake));
+    assert!(r["captionWarning"].as_str().unwrap().contains("not JSON"), "{r}");
+    let c = sent_caption(&fake, 0);
+    assert_eq!(c["compositional_deconstruction"]["elements"][0]["bbox"], json!([100, 750, 400, 950]));
+    assert!(c["high_level_description"].as_str().unwrap().contains("a moon"), "{c}");
+    assert_eq!(fake.state.lock().unwrap().calls.last().map(String::as_str), Some("/v1/memory/release"));
+}
+
+#[test]
+fn the_boxes_overlay_saves_the_sent_image_with_its_boxes() {
+    let fake = vectorcraft_comfy::fake::start("20").unwrap();
+    let dir = std::env::temp_dir().join(format!("vc-boxes-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut s = Session::new();
+    run(&mut s, "file.new", json!({"width": 200, "height": 100}));
+    run(&mut s, "comfyui.comment", json!({"text": "a moon", "rect": [150, 10, 40, 30]}));
+    let mut p = captioned(&fake);
+    p["boxesOverlay"] = json!(dir.to_string_lossy());
+    run(&mut s, "comfyui.edit", p);
+    let drawn = image::open(dir.join("ab_1_boxes.png")).unwrap().to_rgba8();
+    assert_eq!(drawn.get_pixel(150, 25).0, [230, 0, 126, 255], "the box's left edge");
+    assert!(dir.join("ab_1_sent.png").exists());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_models_small_colour_drift_lets_the_artwork_show_through() {
+    use cmd::comfyui::changed;
+    assert_eq!(changed([159, 211, 240, 255], [165, 216, 244, 255]), 0, "a lighter background is not a change");
+    assert_eq!(changed([159, 211, 240, 255], [230, 69, 123, 255]), 255, "a pink petal is");
+    assert!(changed([100, 100, 100, 255], [115, 100, 100, 255]) > 0);
+}
