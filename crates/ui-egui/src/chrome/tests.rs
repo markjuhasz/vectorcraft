@@ -442,6 +442,16 @@ fn hints_name_keys_as_the_menus_do() {
     }
 }
 
+/// The app bar's right-hand controls this build shows, in the order the bar gives them up: Discord only with the
+/// fork's community switch on ([`crate::fork_ui::SHOW_COMMUNITY`]).
+fn right_hand_controls() -> Vec<&'static str> {
+    let mut controls = vec!["Search commands", "Choose a workspace"];
+    if crate::fork_ui::SHOW_COMMUNITY {
+        controls.insert(0, "Discord");
+    }
+    controls
+}
+
 /// As the window narrows, the app bar gives up its right-hand controls one at a time, each before the one after it:
 /// Discord, the search and last the workspace switcher; each keeps its whole width until it goes. Whatever shows lies inside the window. Safe Mode's rows are in `tests/safe_mode.rs`, whose
 /// process owns the Safe Mode switch.
@@ -452,7 +462,8 @@ fn the_app_bar_gives_up_its_right_hand_controls_in_order() {
     // The bar is the shell's title bar, which only the whole window's frame draws.
     let mut bar = Shown::new(app, egui::vec2(1600.0, 600.0), |app, ui| app.ui(ui));
     // In the order the bar gives them up; the search's name goes on with its chord.
-    let controls = ["Discord", "Search commands", "Choose a workspace"];
+    let controls = right_hand_controls();
+    let search = controls.iter().position(|c| *c == "Search commands").unwrap_or(0);
     let mut before: Option<Vec<bool>> = None;
     let mut search_widths = vec![];
     for width in (30..=160).rev().map(|w| w as f32 * 10.0) {
@@ -470,7 +481,10 @@ fn the_app_bar_gives_up_its_right_hand_controls_in_order() {
         if let Some(before) = &before {
             assert!(on.iter().zip(before).all(|(now, was)| !now || *was), "{width}: a control came back as the window narrowed: {on:?}");
         }
-        if let Some(search) = shown[1] {
+        if !crate::fork_ui::SHOW_COMMUNITY {
+            assert!(bar.app_bar_control("Discord").is_none(), "{width}: the Discord button is hidden in this build");
+        }
+        if let Some(search) = shown[search] {
             search_widths.push(search.rect.width());
         }
         before = Some(on);
@@ -546,7 +560,7 @@ fn the_app_bar_keeps_its_right_hand_controls_an_item_gap_apart() {
     });
     bar.frame(Vec::new()).frame(Vec::new());
     assert!(gap.get() > 0.0, "the item gap is read from the theme");
-    let controls = ["Discord", "Search commands", "Choose a workspace"];
+    let controls = right_hand_controls();
     let rects: Vec<egui::Rect> = controls.iter().map(|c| bar.app_bar_control(c).unwrap_or_else(|| panic!("{c} shows")).rect).collect();
     for pair in rects.windows(2) {
         let between = pair[1].left() - pair[0].right();
@@ -637,13 +651,15 @@ fn the_status_bar_stands_still_while_its_readouts_change() {
         };
         let texts = status_readout_frame(&mut bar);
         let fps_text = format!("{fps:.0} fps");
-        let readouts = [
-            ("render", format!("{render:.1} ms")),
-            ("ui ", format!("{frame:.1} ms")),
-            (fps_text.as_str(), fps_text.clone()),
-            ("X:", x_value),
-            ("Y:", y_value),
-        ];
+        // The render, UI and frame rate readouts show only with the fork's switch on ([`crate::fork_ui::SHOW_PERF_STATS`]).
+        let mut readouts = vec![("X:", x_value), ("Y:", y_value)];
+        if crate::fork_ui::SHOW_PERF_STATS {
+            readouts.splice(0..0, [("render", format!("{render:.1} ms")), ("ui ", format!("{frame:.1} ms")), (fps_text.as_str(), fps_text.clone())]);
+        } else {
+            for hidden in ["render", "ui ", fps_text.as_str()] {
+                assert!(texts.iter().all(|t| !t.text.starts_with(hidden)), "{hidden:?} is hidden in this build: {texts:?}");
+            }
+        }
         let mut fields: Vec<&StatusText> = readouts
             .iter()
             .map(|(prefix, value)| {
@@ -653,18 +669,21 @@ fn the_status_bar_stands_still_while_its_readouts_change() {
             })
             .collect();
         fields.sort_by(|a, b| a.at.x.total_cmp(&b.at.x));
-        assert_eq!(fields.len(), 5, "{fields:?}");
+        assert_eq!(fields.len(), readouts.len(), "{fields:?}");
         assert!(fields.windows(2).all(|w| w[0].bounds.right() <= w[1].bounds.left()), "a readout overlaps the next: {fields:?}");
-        let lefts = ["Saved recovery data", "render", "ui ", fps_text.as_str(), "X:", "Y:"].map(|p| status_text(&texts, p).at.x);
-        if let Some(first) = baseline {
-            assert_eq!(lefts, first, "the message or a readout moved as the values changed");
+        let lefts: Vec<f32> =
+            std::iter::once("Saved recovery data").chain(readouts.iter().map(|(p, _)| *p)).map(|p| status_text(&texts, p).at.x).collect();
+        if let Some(first) = &baseline {
+            assert_eq!(&lefts, first, "the message or a readout moved as the values changed");
         } else {
             baseline = Some(lefts);
         }
     }
-    bar.app().perf.render_ms = 1000000.0;
-    bar.settle();
-    assert!(bar.find("render 1000000.0 ms").is_some(), "screen readers receive the complete value: {:?}", bar.names());
+    if crate::fork_ui::SHOW_PERF_STATS {
+        bar.app().perf.render_ms = 1000000.0;
+        bar.settle();
+        assert!(bar.find("render 1000000.0 ms").is_some(), "screen readers receive the complete value: {:?}", bar.names());
+    }
 }
 
 /// The status message stays where it is as the pointer enters the canvas and leaves it, and the coordinates show only
