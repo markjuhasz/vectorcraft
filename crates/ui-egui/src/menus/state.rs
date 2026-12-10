@@ -375,6 +375,7 @@ fn ui_enabled(app: &VectorcraftApp, id: &str) -> bool {
         "imageTrace.cancelRuns" => crate::trace_runs::any_running(app),
         "imageTrace.hideRuns" => crate::trace_runs::any_shown(app),
         "comfyui.cancelRuns" => crate::comfy_runs::any_running(app),
+        crate::panels::ai_edit::OPEN => app.session.active().is_some_and(|st| !st.selection.is_empty()),
         "comfyui.hideRuns" => crate::comfy_runs::any_shown(app),
         "retype.cancelSearch" => crate::retype_runs::any_running(app),
         "file.place"

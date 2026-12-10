@@ -14,6 +14,7 @@ use crate::{Services, VectorcraftApp, dialogs};
 
 pub(crate) mod export;
 mod open;
+pub(crate) use open::pick_image;
 mod read_only_save;
 pub(crate) mod save;
 

@@ -155,6 +155,8 @@ pub const BASIC: &[(&str, &[&[&str]])] = &[
             &["rotate", "reflect", "scale", "shear", "reshape", "freeTransform", "puppetWarp"],
             &["shapeBuilder", "livePaintBucket", "fillArea", "livePaintSelection", "blend"],
             &["dimension"],
+            // AI Edit: drag an area for an AI edit, or click one to change it.
+            &["aiEdit"],
         ],
     ),
     ("Type", &[&["areaType", "typeOnPath", "verticalAreaType", "verticalTypeOnPath"], &["type", "verticalType", "touchType"]]),

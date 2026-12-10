@@ -623,6 +623,24 @@ fn finish_pending_update(nightly: bool) {
     }
 }
 
+/// The stores kept in files of their own next to the preferences, attached once the preferences
+/// were restored.
+fn attach_own_files(app: &mut vectorcraft_ui_egui::VectorcraftApp) {
+    // The saved PDF presets live in their own folder (also read by vectorcraft-cli), which takes
+    // over from the copy the preferences file used to hold.
+    prefs_dir::attach_pdf_preset_store(&mut app.session);
+    // The AI Edit settings, in `AI Edit.json` (none in a run without preferences).
+    if std::env::var_os("VECTORCRAFT_NO_PREFS").is_none()
+        && let Some(dir) = prefs_dir::prefs_dir()
+    {
+        vectorcraft_ui_egui::panels::ai_edit::attach(app, dir);
+    }
+    // The custom dictionary's words, arrowheads and bevels.
+    prefs_dir::attach_custom_dictionary(&mut app.session);
+    prefs_dir::attach_arrowheads(&mut app.session);
+    prefs_dir::attach_bevels(&mut app.session);
+}
+
 fn main() -> std::process::ExitCode {
     // A copy of this program started with `--dwg-worker` alone converts one DWG drawing and exits,
     // before the launch profile, the logger or any window.
@@ -995,15 +1013,7 @@ fn main() -> std::process::ExitCode {
                 // Loads started later (a preference change, the end of Safe Mode) are waited for,
                 // after the launch's own.
                 app.session.load_plugins_in_background(false);
-                // The saved PDF presets live in their own folder (also read by vectorcraft-cli),
-                // which takes over from the copy the preferences file used to hold.
-                prefs_dir::attach_pdf_preset_store(&mut app.session);
-                // The custom dictionary's words, kept in their own file next to the preferences.
-                prefs_dir::attach_custom_dictionary(&mut app.session);
-                // The custom arrowheads, kept in their own file next to the preferences.
-                prefs_dir::attach_arrowheads(&mut app.session);
-                // The custom bevels, kept in their own file next to the preferences.
-                prefs_dir::attach_bevels(&mut app.session);
+                attach_own_files(&mut app);
                 // The window's placement comes back through the framework's placement store.
                 #[cfg(windows)]
                 if let Some(w) = &winit_window {

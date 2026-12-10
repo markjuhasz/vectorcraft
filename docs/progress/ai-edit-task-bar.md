@@ -1,0 +1,1 @@
+AI Edit is in the Contextual Task Bar and has a tool of its own (Shift+I): a prompt popover with the model, Whole Image or Per Area, style presets, reference images from the artboards or a file, and an optional local captioner that writes Ideogram 4.6's caption in seconds. Results land on the edited areas only, and clear areas no longer come back black.

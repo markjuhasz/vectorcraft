@@ -379,6 +379,7 @@ fn offer(app: &VectorcraftApp, images_memo: &mut Memo, smooth_memo: &mut Memo) -
         (objects && !typing, Chip::Stroke),
         (objects && !typing && !shaping && colored, Chip::Recolor),
         (objects && !typing && (!shaping || shape.is_some()), Chip::Lock),
+        (objects && !typing, Chip::AiEdit),
     ]
     .into_iter()
     .filter_map(|(shown, chip)| shown.then_some(chip))
@@ -477,8 +478,41 @@ pub(crate) fn bar_words(lang: crate::i18n::Lang, grip: &'static str, hide: &'sta
 /// and chip the bar offers on or off ([`TASK_BAR_ACTIONS`], [`TASK_BAR_CHIPS`]); with every one of them off, the
 /// bar still shows its grip and More Options, where they turn back on. Returns the bar's rect on screen.
 pub(super) fn task_bar(app: &mut VectorcraftApp, ui: &mut Ui, space: &CanvasSpace) -> Option<egui::Rect> {
+    ai_edit_popover(app, ui, space);
     let words = bar_words(app.ui_language(), "Move Bar", "Hide Bar", "window.taskBar.pin", "window.taskBar.reset");
     with_env(ui, |env| env.words = Some(WordsOverride::Overlay(words)), |ui| shown_task_bar(app, ui, space))
+}
+
+/// The AI Edit popover the AI Edit tool or AI Edit… opened, hanging under its area (the
+/// selection's for AI Edit…). Escape or a press outside closes it.
+fn ai_edit_popover(app: &mut VectorcraftApp, ui: &mut Ui, space: &CanvasSpace) {
+    use crate::panels::ai_edit::Target;
+    if !app.ai_edit.open {
+        return;
+    }
+    let Some(target) = app.ai_edit.target.clone() else {
+        app.ai_edit.open = false;
+        return;
+    };
+    let area = match &target {
+        Target::Area { rect: [x, y, w, h], .. } => Some(Rect::new(*x, *y, x + w, y + h)),
+        Target::Selection => app.selection_bounds(),
+    };
+    let Some(area) = area else {
+        app.ai_edit.open = false;
+        return;
+    };
+    let quad = space.view.quad(area);
+    let at = quad.iter().copied().max_by(|a, b| a.y.total_cmp(&b.y)).unwrap_or(space.view.rect.center());
+    let x = quad.iter().map(|p| p.x).sum::<f32>() / quad.len().max(1) as f32;
+    let mut open = true;
+    let _ = Popover::new(tl!("AI Edit"), Bind::bound(&mut open))
+        .at_point(egui::pos2(x, at.y + 8.0))
+        .show(ui, |ui, _| crate::panels::ai_edit::popover(app, ui, &target));
+    if !open {
+        app.ai_edit.open = false;
+        app.ai_edit.target = None;
+    }
 }
 
 /// The Contextual Task Bar of [`task_bar`], in a scope with the bar's words.
@@ -546,6 +580,13 @@ fn shown_task_bar(app: &mut VectorcraftApp, ui: &mut Ui, space: &CanvasSpace) ->
                             run = Some(("ui.recolorDialog", json!({})));
                         }
                     }
+                    Chip::AiEdit => {
+                        // The prompt popover for the selection; it keeps its own open state.
+                        let button = Button::new(tl!("AI Edit")).variant(Variant::SECONDARY).icon(IconSpec::svg(IconId::new("dc-ai-edit"))).show(ui);
+                        let _ = Popover::new(tl!("AI Edit"), Bind::kept())
+                            .overlay(|overlay| overlay.opened_by(&button.response, Trigger::Click))
+                            .show(ui, |ui, _| crate::panels::ai_edit::popover(app, ui, &crate::panels::ai_edit::Target::Selection));
+                    }
                     Chip::Lock => {
                         if let Some(shape) = &offer.shape
                             && let NodeKind::Path { live: Some(live), .. } = &shape.kind
@@ -611,6 +652,8 @@ pub(crate) enum Chip {
     Stroke,
     Recolor,
     Lock,
+    /// AI Edit: its prompt popover for the selection.
+    AiEdit,
 }
 
 impl Chip {
@@ -623,6 +666,7 @@ impl Chip {
             Chip::Recolor => "recolor",
             Chip::Lock if shape => "shapeProperties",
             Chip::Lock => "lock",
+            Chip::AiEdit => "aiEdit",
         }
     }
 
@@ -634,6 +678,7 @@ impl Chip {
             Chip::Recolor => tl!("Recolor Artwork"),
             Chip::Lock if shape => tl!("Shape Properties"),
             Chip::Lock => tl!("Lock"),
+            Chip::AiEdit => tl!("AI Edit"),
         }
     }
 }
@@ -685,7 +730,7 @@ pub(crate) const TASK_BAR_ACTIONS: [(&str, &str, Option<&str>); 38] = [
 
 /// The ids of the Contextual Task Bar's chips that More Options › Bar Actions turns on or off,
 /// as [`TASK_BAR_ACTIONS`] are.
-pub(crate) const TASK_BAR_CHIPS: [&str; 5] = ["fill", "stroke", "recolor", "lock", "shapeProperties"];
+pub(crate) const TASK_BAR_CHIPS: [&str; 6] = ["fill", "stroke", "recolor", "lock", "shapeProperties", "aiEdit"];
 
 /// Whether `id` names one of the Contextual Task Bar's actions or chips.
 pub(crate) fn is_task_bar_action(id: &str) -> bool {

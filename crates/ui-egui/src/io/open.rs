@@ -439,6 +439,16 @@ fn open_dialog_folder(app: &VectorcraftApp) -> Option<String> {
     app.ui.recent_files.iter().find_map(|p| fileio::dialog_folder(p)).or_else(|| suggested(app, "").1)
 }
 
+/// Asks for an image file (AI Edit's reference images); `then` gets its path.
+pub(crate) fn pick_image(
+    app: &mut VectorcraftApp,
+    then: impl FnOnce(&mut VectorcraftApp, String) -> Result<Value, String> + 'static,
+) -> Result<Value, String> {
+    let exts: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff"];
+    let request = open_request("referenceImage", open_dialog_folder(app), [("Images", exts)]);
+    ask_open(app, request, Owner::Free, then)
+}
+
 /// File → Open…: `{pending: "fileDialog"}` while its picker is open.
 pub fn open_dialog(app: &mut VectorcraftApp) -> Result<Value, String> {
     // The picker lists the extensions of the importer plug-ins the launch is still loading too.

@@ -30,7 +30,8 @@ const LABEL: &str = "Editing regions with ComfyUI";
 type Done = (ComfyRun, Result<Generated, String>);
 
 /// What a run reports: the artboard it is on (from 1), how many, its stage (0 uploading, 1
-/// running, 2 downloading) and the seconds it has been running.
+/// running, 2 downloading, 3 freeing ComfyUI's memory, 4 writing the caption) and the seconds
+/// it has been at it.
 type Counts = Arc<[AtomicU64; 4]>;
 
 /// A run talking to ComfyUI.
@@ -40,6 +41,23 @@ pub struct Running {
     counts: Counts,
     pub hidden: bool,
     done: Receiver<Done>,
+    /// The local captioner it uses, released if the app quits while it writes.
+    captioner: Option<String>,
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        // Quitting mid-caption: stop the run and have the captioner unload its model, so it
+        // doesn't keep the memory ComfyUI needs. A run that ended has released it already.
+        let stage = self.counts[2].load(Ordering::Relaxed);
+        if let Some(url) = &self.captioner
+            && matches!(stage, 3 | 4)
+            && self.done.try_recv().is_err()
+        {
+            self.cancel.store(true, Ordering::Relaxed);
+            vectorcraft_engine::cmd::comfyui::release_captioner(url);
+        }
+    }
 }
 
 impl Running {
@@ -59,6 +77,8 @@ impl Running {
         let args = [("n", n.as_str()), ("of", of.as_str()), ("secs", secs.as_str())];
         match stage.load(Ordering::Relaxed) {
             0 => crate::i18n::fmt(crate::i18n::t("Artboard {n} of {of}: sending it to ComfyUI…"), &args),
+            3 => crate::i18n::fmt(crate::i18n::t("Artboard {n} of {of}: freeing ComfyUI's memory…"), &args),
+            4 => crate::i18n::fmt(crate::i18n::t("Artboard {n} of {of}: writing the caption ({secs} s)…"), &args),
             2 => crate::i18n::fmt(crate::i18n::t("Artboard {n} of {of}: getting the result…"), &args),
             _ => crate::i18n::fmt(crate::i18n::t("Artboard {n} of {of}: running in ComfyUI ({secs} s)…"), &args),
         }
@@ -94,6 +114,7 @@ pub fn start(app: &mut VectorcraftApp, p: Value) -> Result<Value, String> {
         return app.run(COMMAND, p);
     }
     let run = ComfyRun::prepare(&mut app.session, &p).map_err(|e| e.to_string())?;
+    let captioner = run.captioner_url();
     let (tx, done) = channel();
     let cancel = Arc::new(AtomicBool::new(false));
     let stop = Arc::clone(&cancel);
@@ -110,6 +131,8 @@ pub fn start(app: &mut VectorcraftApp, p: Value) -> Result<Value, String> {
                     Stage::Uploading => (0, 0),
                     Stage::Running(s) => (1, s),
                     Stage::Downloading => (2, 0),
+                    Stage::FreeingComfy => (3, 0),
+                    Stage::Captioning(s) => (4, s),
                 };
                 stage.store(code, Ordering::Relaxed);
                 secs.store(s, Ordering::Relaxed);
@@ -122,7 +145,7 @@ pub fn start(app: &mut VectorcraftApp, p: Value) -> Result<Value, String> {
         })
         .map_err(|e| e.to_string())?;
     let started = export_progress::now(app);
-    app.comfy_runs.running.push(Running { started, cancel, counts, hidden: false, done });
+    app.comfy_runs.running.push(Running { started, cancel, counts, hidden: false, done, captioner });
     if let Some(ctx) = &app.ui_ctx {
         ctx.request_repaint();
     }
@@ -199,6 +222,15 @@ fn finish(app: &mut VectorcraftApp, r: &Running, done: Option<Done>) {
     match app.run(COMMAND, run.params().clone()) {
         Ok(v) => {
             let n = v["artboards"].as_array().map_or(0, Vec::len);
+            // The caption it ran with, for the popover's "Caption used" to show and edit.
+            let caption = v["artboards"].as_array().and_then(|a| a.iter().find_map(|e| e["caption"].as_str())).map(str::to_string);
+            if caption.is_some() {
+                app.ai_edit.last_caption = caption;
+            }
+            if let Some(w) = v["captionWarning"].as_str() {
+                app.status(w.to_string());
+                return;
+            }
             app.status(crate::i18n::msg_n(
                 n as u64,
                 "ComfyUI edited {n} artboard: it is on a new layer",

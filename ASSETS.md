@@ -23,7 +23,10 @@ The model graphs the ComfyUI region edit sends (`comfyui.edit`'s built-in preset
 | Asset | Author | Source | Licence | Notes |
 |---|---|---|---|---|
 | `crates/comfy/workflows/krea_2_turbo_edit.json`, `integrations/comfyui-bridge/workflows/krea_2_turbo_edit.json` | VectorCraft fork contributors | Built in ComfyUI from its node list (`/object_info`) | MIT OR Apache-2.0 (this repository's) | Masked-latent inpaint for Krea 2 Turbo |
-| `crates/comfy/workflows/ideogram_4_6_edit.json`, `integrations/comfyui-bridge/workflows/ideogram_4_6_edit.json`, `integrations/aistudio/workflows/ideogram_4_6_edit.json` | Comfy Org (template); adapted by VectorCraft fork contributors | Comfy-Org/workflow_templates `templates/image_ideogram_4_6_image_edit.json` (https://github.com/Comfy-Org/workflow_templates), as served by ComfyUI 0.48.0 | MIT | Converted to API format; the magic prompt LoRA left out, the region mask added (grown, into Ideogram46Snapback and a masked composite), the Qwen3-VL 8B fp8 encoder instead of int8 |
+| `crates/comfy/workflows/ideogram_4_6_edit.json`, `integrations/comfyui-bridge/workflows/ideogram_4_6_edit.json`, `integrations/aistudio/workflows/ideogram_4_6_edit.json` | Comfy Org (template); adapted by VectorCraft fork contributors | Comfy-Org/workflow_templates `templates/image_ideogram_4_6_image_edit.json` (https://github.com/Comfy-Org/workflow_templates), as served by ComfyUI 0.48.0 | MIT | Converted to API format; the Magic Prompt step behind a switch that is off by default, the region mask added (grown, into Ideogram46Snapback and a masked composite), the Qwen3-VL 8B fp8 encoder instead of int8 |
+| `crates/comfy/caption_prompt.md` | VectorCraft fork contributors | Written for VectorCraft from Ideogram 4.6's caption fields as the template's Magic Prompt node writes them | MIT OR Apache-2.0 (this repository's) | The local captioner's instructions |
+| `crates/comfy/styles.json` | VectorCraft fork contributors | Written for VectorCraft | MIT OR Apache-2.0 (this repository's) | AI Edit's style presets |
+| `assets/icons/dc-ai-edit.svg` | VectorCraft fork contributors | Drawn for VectorCraft | MIT OR Apache-2.0 (this repository's) | The AI Edit tool's icon |
 
 ## Printing-condition characterization data
 

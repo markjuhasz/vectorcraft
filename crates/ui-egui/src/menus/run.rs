@@ -1299,6 +1299,7 @@ fn run_ui_part13(app: &mut VectorcraftApp, id: &str, p: &Value) -> Option<Result
         "imageTrace.cancelRuns" => Ok(crate::trace_runs::cancel_all(app)),
         "imageTrace.hideRuns" => Ok(crate::trace_runs::hide_all(app)),
         "comfyui.cancelRuns" => Ok(crate::comfy_runs::cancel_all(app)),
+        crate::panels::ai_edit::OPEN => crate::panels::ai_edit::open_for_selection(app),
         "comfyui.hideRuns" => Ok(crate::comfy_runs::hide_all(app)),
         "retype.cancelSearch" => Ok(crate::retype_runs::cancel(app)),
         "ui.checkScript" => crate::dialogs::script_check::command(app, p),

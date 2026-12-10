@@ -24,6 +24,14 @@ pub struct State {
     pub fail: Option<String>,
     /// The output node the history names.
     pub output_node: String,
+    /// The captioner's side (an OpenAI-style server, like Splash): each chat request sent.
+    pub chats: Vec<Value>,
+    /// The caption's text the chat answers with; `None` answers a small valid edit caption.
+    pub caption: Option<String>,
+    /// When set, the chat request fails with HTTP 500.
+    pub caption_fails: bool,
+    /// The calls made to `/free`, `/v1/chat/completions` and `/v1/memory/release`, in order.
+    pub calls: Vec<String>,
     polls: usize,
     interrupts: usize,
 }
@@ -140,6 +148,22 @@ fn route(method: &str, target: &str, body: &[u8], st: &Mutex<State>) -> (u16, Ve
             )
         }
         ("GET", "/view") => (200, result_png(&st)),
+        ("POST", "/free") | ("POST", "/v1/memory/release") => {
+            st.calls.push(path.to_string());
+            json_reply(200, &json!({}))
+        }
+        ("POST", "/v1/chat/completions") => {
+            st.calls.push(path.to_string());
+            st.chats.push(serde_json::from_slice(body).unwrap_or(Value::Null));
+            if st.caption_fails {
+                return json_reply(500, &json!({ "error": { "message": "model failed to load" } }));
+            }
+            let text = st.caption.clone().unwrap_or_else(|| {
+                json!({ "instruction_caption": { "high_level_instruction": "Change the marked area; keep the rest.", "content_change_instructions": [], "content_that_stay_the_same": [] } })
+                    .to_string()
+            });
+            json_reply(200, &json!({ "choices": [{ "message": { "role": "assistant", "content": text } }], "usage": { "completion_tokens": 42 } }))
+        }
         ("POST", "/interrupt") => {
             st.interrupts += 1;
             json_reply(200, &json!({}))

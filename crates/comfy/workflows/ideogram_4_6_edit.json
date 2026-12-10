@@ -1,5 +1,5 @@
 {
-  "_comment": "Ideogram 4.6 dev region edit, tested in ComfyUI 0.48.0 (Comfy Desktop) on Apple Silicon, based on Comfy's image_ideogram_4_6_image_edit template without the Magic Prompt LoRA. Needs: diffusion_models/ideogram_4.6_int8_convrot.safetensors (UNETLoader), text_encoders/qwen3vl_8b_fp8_scaled.safetensors (CLIPLoader type ideogram4), vae/flux2-vae.safetensors, and ComfyUI with the Ideogram46Snapback node (ComfyUI master after 2026-12-09). Graph: LoadImage (4, artboard PNG) is scaled to ~1 MP on a 32 px grid (7, 8) and given as the reference image (ReferenceMultiLatent 10, which also makes the empty latent); CLIPTextEncode (6) gets the prompt with each region's comment and box; Ideogram4Scheduler (11) 12 steps, mu 1.25, std 2.25, alpha 0.25; euler, no CFG (BasicGuider 14), RandomNoise (13) seed; VAEDecode (16); Ideogram46Snapback (18) restores unchanged pixels and always keeps the edit inside the grown mask (LoadImageMask 5, GrowMask +8 px 17); ImageCompositeMasked (19) scales the result back to the export size and pastes it through the mask onto the original, so pixels outside the boxes stay identical -> SaveImage (20). Output size = input size.",
+  "_comment": "Ideogram 4.6 dev region edit for VectorCraft, adapted from Comfy Org's image_ideogram_4_6_image_edit template (MIT). Needs diffusion_models/ideogram_4.6_int8_convrot.safetensors, text_encoders/qwen3vl_8b_fp8_scaled.safetensors (CLIPLoader type ideogram4), vae/flux2-vae.safetensors and loras/qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors. The render (4) is scaled to ~1 MP on a 32 px grid (7, 8) and is reference slot 1 of the Magic Prompt rewriter (23, which reads it and the prompt 22) and slot 0 of ReferenceMultiLatent (10); the switch (24, off by default: the rewriter takes about 10 minutes a caption on a laptop) sends the rewritten caption or the prompt as typed to the text encoder (6). VectorCraft adds further reference images as LoadImage + resize nodes wired to the next slots of 23 and 10 in the same order. Ideogram4Scheduler (11) 12 steps, euler, no CFG; Snapback (18) restores unchanged pixels inside the grown mask (5, 17) and a masked composite (19) keeps everything outside the boxes identical.",
   "1": {
     "class_type": "UNETLoader",
     "inputs": {
@@ -37,7 +37,10 @@
   "6": {
     "class_type": "CLIPTextEncode",
     "inputs": {
-      "text": "",
+      "text": [
+        "24",
+        0
+      ],
       "clip": [
         "2",
         0
@@ -235,6 +238,72 @@
         0
       ],
       "filename_prefix": "vc_ai_edit_ideogram46"
+    }
+  },
+  "21": {
+    "class_type": "LoraLoader",
+    "inputs": {
+      "lora_name": "qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors",
+      "strength_model": 0.0,
+      "strength_clip": 1.0,
+      "model": [
+        "1",
+        0
+      ],
+      "clip": [
+        "2",
+        0
+      ]
+    }
+  },
+  "22": {
+    "class_type": "PrimitiveStringMultiline",
+    "inputs": {
+      "value": ""
+    }
+  },
+  "23": {
+    "class_type": "Ideogram46MagicPrompt",
+    "inputs": {
+      "clip": [
+        "21",
+        1
+      ],
+      "prompt": [
+        "22",
+        0
+      ],
+      "seed": 0,
+      "max_length": 8192,
+      "temperature": 0.7,
+      "top_k": 20,
+      "top_p": 0.8,
+      "width": [
+        "9",
+        0
+      ],
+      "height": [
+        "9",
+        1
+      ],
+      "images.image1": [
+        "8",
+        0
+      ]
+    }
+  },
+  "24": {
+    "class_type": "ComfySwitchNode",
+    "inputs": {
+      "switch": false,
+      "on_false": [
+        "22",
+        0
+      ],
+      "on_true": [
+        "23",
+        0
+      ]
     }
   }
 }
