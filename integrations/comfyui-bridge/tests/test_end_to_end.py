@@ -134,7 +134,7 @@ def test_full_round_trip(tmp_path, monkeypatch):
             lambda url: comfy_client.ComfyClient(url, ws_url=f"ws://127.0.0.1:{ws_port}/ws", transport=httpx.MockTransport(comfy.http)),
         )
         args = cli.parse_args([
-            "--config", str(ready_config(tmp_path)), "--model", "ideogram_4_6", "--port", str(port), "--token", TOKEN,
+            "--config", str(ready_config(tmp_path)), "--model", "custom", "--scale", "2", "--port", str(port), "--token", TOKEN,
             "--out", str(tmp_path / "out"), "--trace", "--seed", "7",
         ])
         async with server:
@@ -167,12 +167,12 @@ def test_full_round_trip(tmp_path, monkeypatch):
     assert cmds[first:first + 6] == ["edit.undoGroup.begin", "layer.new", "file.place", "select.set", "object.setBounds", "imageTrace.makeAndExpand"]
     assert cmds.count("edit.undoGroup.begin") == cmds.count("edit.undoGroup.end") == 2
     layer = next(p for c, p in vc.calls if c == "layer.new")
-    assert layer["name"].startswith("AI Edit [ideogram_4_6] - Hero Banner - ")
+    assert layer["name"].startswith("AI Edit [custom] - Hero Banner - ")
     bounds = next(p for c, p in vc.calls if c == "object.setBounds")
     assert (bounds["width"], bounds["height"]) == (200, 100)
 
 
 def test_placeholder_workflow_is_refused(tmp_path):
-    args = cli.parse_args(["--config", str(HERE / "config.yaml"), "--model", "ideogram_4_6", "--token", TOKEN, "--port", "1"])
+    args = cli.parse_args(["--config", str(HERE / "config.yaml"), "--model", "custom", "--token", TOKEN, "--port", "1"])
     with pytest.raises(SystemExit, match="placeholder"):
         asyncio.run(cli.run(args))

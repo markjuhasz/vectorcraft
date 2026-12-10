@@ -125,3 +125,54 @@ fn status_reports_an_unreachable_server_without_failing() {
     let fake = vectorcraft_comfy::fake::start("16").unwrap();
     assert_eq!(run(&mut s, "comfyui.status", json!({"url": fake.url}))["reachable"], true);
 }
+
+#[test]
+fn a_comment_boxes_the_selection_on_the_edit_layer_and_keeps_the_users_layer() {
+    let mut s = Session::new();
+    run(&mut s, "file.new", json!({"width": 200, "height": 100}));
+    let art = run(&mut s, "shape.ellipse", json!({"x": 10, "y": 20, "width": 40, "height": 30}))["id"].as_u64().unwrap();
+    let current = s.doc().unwrap().current_layer();
+    let layers_before = layer_names(&s).len();
+    let c = run(&mut s, "comfyui.comment", json!({"text": "  make it a sun  "}));
+    assert_eq!(c["text"], "make it a sun");
+    assert_eq!(c["rect"], json!([10.0, 20.0, 40.0, 30.0]), "the box covers the selection");
+    assert_eq!(layer_names(&s).len(), layers_before + 1, "the @ai-edit layer is made");
+    assert_eq!(layer_names(&s).last().map(String::as_str), Some("@ai-edit"), "on top");
+    assert_eq!(s.doc().unwrap().current_layer(), current, "new art still goes to the user's layer");
+    let sel: Vec<u64> = s.doc().unwrap().selection.in_paint_order(&s.doc().unwrap().doc).into_iter().map(|i| i.0).collect();
+    assert_eq!(sel, vec![art], "the selection is kept");
+    // A second comment goes on the same layer; both are listed with their text.
+    run(&mut s, "comfyui.comment", json!({"text": "sky", "rect": [0, 0, 200, 10]}));
+    assert_eq!(layer_names(&s).len(), layers_before + 1);
+    let list = run(&mut s, "comfyui.comments", json!({}));
+    let texts: Vec<&str> = list["comments"].as_array().unwrap().iter().map(|c| c["text"].as_str().unwrap()).collect();
+    assert_eq!(texts.len(), 2);
+    assert!(texts.contains(&"make it a sun") && texts.contains(&"sky"), "{texts:?}");
+    // Each comment is one undo step.
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(run(&mut s, "comfyui.comments", json!({}))["comments"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn a_comment_needs_text_and_an_area() {
+    let mut s = Session::new();
+    run(&mut s, "file.new", json!({"width": 100, "height": 100}));
+    assert!(s.execute("comfyui.comment", &json!({"text": "x"})).unwrap_err().to_string().contains("select"));
+    assert!(s.execute("comfyui.comment", &json!({"text": " ", "rect": [0, 0, 5, 5]})).unwrap_err().to_string().contains("text"));
+    assert!(s.execute("comfyui.comment", &json!({"text": "x", "rect": [0, 0, 0, 5]})).is_err());
+}
+
+#[test]
+fn comments_drive_an_ideogram_edit() {
+    let fake = vectorcraft_comfy::fake::start("20").unwrap();
+    let mut s = Session::new();
+    run(&mut s, "file.new", json!({"width": 200, "height": 100}));
+    run(&mut s, "comfyui.comment", json!({"text": "a red kite", "rect": [20, 20, 40, 40]}));
+    let r = run(&mut s, "comfyui.edit", json!({"url": fake.url, "preset": "ideogram_4_6", "seed": 9}));
+    assert_eq!(r["preset"], "ideogram_4_6");
+    let st = fake.state.lock().unwrap();
+    let wf = &st.queued[0];
+    assert_eq!(wf["13"]["inputs"]["noise_seed"], 9, "RandomNoise takes the seed");
+    assert!(wf["6"]["inputs"]["text"].as_str().unwrap().contains("a red kite"));
+    assert_eq!(st.uploads.len(), 2, "the render and the mask Snapback keeps the edit inside");
+}

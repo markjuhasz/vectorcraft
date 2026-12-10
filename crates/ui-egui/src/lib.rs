@@ -275,6 +275,8 @@ pub struct VectorcraftApp {
     pub comfy_runs: comfy_runs::ComfyRuns,
     /// The Concept to Vector panel's settings and its run off the UI thread ([`panels::concept_vector`]).
     pub concept_runs: panels::concept_vector::ConceptRuns,
+    /// The AI Edit panel's fields ([`panels::ai_edit`]).
+    pub ai_edit: panels::ai_edit::AiEditPanel,
     /// Retype's search of the installed fonts, off the UI thread ([`retype_runs`]).
     pub retype_runs: retype_runs::RetypeRuns,
     /// Language packs: the Preferences page's and the missing-pack bar's state ([`language_packs`]). The web has none.

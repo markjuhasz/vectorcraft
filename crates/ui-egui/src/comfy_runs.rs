@@ -238,6 +238,12 @@ pub fn any_shown(app: &VectorcraftApp) -> bool {
     app.comfy_runs.running.iter().any(Running::shown)
 }
 
+/// How far the first run going on has got and what it is doing, for the AI Edit panel.
+pub fn progress(app: &VectorcraftApp) -> Option<(Option<f32>, String)> {
+    let r = app.comfy_runs.running.iter().find(|r| !r.cancelled())?;
+    Some((r.fraction(), r.step()))
+}
+
 /// The progress window of the first run it shows.
 pub(crate) fn shown(app: &VectorcraftApp) -> Option<export_progress::Shown> {
     let first = app.comfy_runs.running.iter().find(|r| r.shown())?;

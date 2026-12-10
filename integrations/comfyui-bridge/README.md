@@ -17,10 +17,10 @@ VectorCraft (--control 7979)  ──JSON lines──▶  cli.py  ──HTTP + we
 ```
 
 > **Status of the model presets.** `krea_2_turbo` is the default and ships a working graph, tested in
-> ComfyUI 0.44.2 (see [Krea 2 Turbo](#krea-2-turbo)). `ideogram_4_6` is on hold until the model is
-> released: it still ships a **placeholder** graph, its node IDs in `config.yaml` are marked
-> `PLACEHOLDER`, and the bridge refuses to run it while its workflow holds `REPLACE_ME`. See
-> [Set up a model preset](#3-set-up-a-model-preset).
+> ComfyUI 0.44.2 (see [Krea 2 Turbo](#krea-2-turbo)). `ideogram_4_6` ships a working graph too, tested
+> in ComfyUI 0.48.0 (see [Ideogram 4.6 dev](#ideogram-46-dev)); it needs a ComfyUI with the Ideogram 4.6
+> nodes, so its preset has its own `comfy_url`. `custom` is a template: the bridge refuses to run a
+> workflow that still holds `REPLACE_ME`. See [Set up a model preset](#3-set-up-a-model-preset).
 
 ## 1. Install
 
@@ -69,8 +69,8 @@ With `VECTORCRAFT_NO_PREFS` set, the app keeps no settings folder, so use option
 ## 3. Set up a model preset
 
 1. Build the model's edit or inpaint graph in ComfyUI and check it works there.
-2. Export it with *Workflow › Export (API)* and save it over `workflows/ideogram_4_6_edit.json`
-   once that model is out (or a new file for a new preset).
+2. Export it with *Workflow › Export (API)* and save it as a workflow file, for example over
+   `workflows/custom_template.json` (or a new file for a new preset).
 3. Open the JSON and note the node IDs (the top-level keys), then update the preset in `config.yaml`:
 
 | Key | Points at | Gets |
@@ -81,6 +81,9 @@ With `VECTORCRAFT_NO_PREFS` set, the app keeps no settings folder, so use option
 | `global_prompt_node` | the positive prompt, for example `CLIPTextEncode.text` | the global prompt, plus each region's comment when there is no region node |
 | `sampler_node` | the sampler | `sampler_overrides` and the seed |
 | `output_node` | `SaveImage`/`PreviewImage` | the image the bridge downloads |
+
+A preset may also set `seed_input` (the sampler node's seed input, `seed` by default; `noise_seed` for
+`RandomNoise`) and `comfy_url` (its own ComfyUI; `--comfy-url` still wins).
 
 Each `*_node` entry is `{node: "<id>", input: "<input name>"}`. `sampler_node` and `output_node` are
 just the node ID. `export_scale` sets the export resolution in pixels per point, and `mask_feather`
@@ -107,6 +110,30 @@ identical, and the result is the same size as the export. The preset exports at 
 feathers the mask by 4 px; `--scale` and `--feather` override both.
 
 If your files have other names, change them in the workflow's loader nodes (`1`, `2` and `3`).
+
+### Ideogram 4.6 dev
+
+The `ideogram_4_6` preset runs `workflows/ideogram_4_6_edit.json`, built from ComfyUI's own Ideogram 4.6
+image-edit template without the Magic Prompt LoRA. It needs a ComfyUI that has the `Ideogram 4.6 Snapback`
+node (ComfyUI master from 2026-12-09, or 0.48.0 and later); the preset points at `http://127.0.0.1:8188`.
+Files in `models/`:
+
+| Folder | File | Loaded by |
+|---|---|---|
+| `diffusion_models/` | `ideogram_4.6_int8_convrot.safetensors` ([ideogram-ai/Ideogram-4.6-dev-Comfy](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy), gated) | `UNETLoader` |
+| `text_encoders/` | `qwen3vl_8b_fp8_scaled.safetensors` (the stock Qwen3-VL 8B) | `CLIPLoader`, type `ideogram4` |
+| `vae/` | `flux2-vae.safetensors` | `VAELoader` |
+
+The artboard goes in as the reference image, scaled to about 1 megapixel on a 32 px grid. The prompt is the
+global prompt plus each region's comment with its normalized box. Sampling is 12 steps of euler with no CFG on
+the Ideogram 4 scheduler (mu 1.25, std 2.25, alpha 0.25). `Ideogram 4.6 Snapback` then puts back the pixels the
+edit did not change and always keeps the edit inside the mask, and the result is scaled back and pasted through
+the mask onto the original export, so pixels outside the boxes come back identical. The seed goes to
+`RandomNoise` (`seed_input: noise_seed`). The model is under the Ideogram 4.6 Non-Commercial licence: read it
+before using the results commercially.
+
+The same graph, with its nodes titled `vc:image`, `vc:mask`, `vc:prompt`, `vc:sampler` and `vc:output`, is in
+`../aistudio/workflows/ideogram_4_6_edit.json`.
 
 ## 4. Mark regions in VectorCraft
 

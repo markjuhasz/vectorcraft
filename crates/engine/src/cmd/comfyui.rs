@@ -26,6 +26,9 @@ use vectorcraft_doc::NodeId;
 
 use super::{CommandSpec, EngineError, Result, Session, always, bad, cmd, has_doc, number_or, switch_or, text_param};
 
+/// The built-in presets, the default first, and the names they are shown by.
+pub use vectorcraft_comfy::preset::{BUILTIN as PRESETS, DEFAULT_PRESET, builtin_label as preset_label};
+
 const EDIT: &str = "comfyui.edit";
 
 /// The longest a run may wait for ComfyUI by default, per artboard.
@@ -44,16 +47,34 @@ pub fn specs() -> Vec<CommandSpec> {
             "ComfyUI Region Edit…",
             ["Object"],
             None,
-            "{url?: \"http://127.0.0.1:8188\" (the ComfyUI server; default: the VECTORCRAFT_COMFYUI_URL environment variable, else ComfyUI's own address), preset?: \"krea_2_turbo\" (default; see comfyui.presets) | {workflow: {…ComfyUI workflow in API format}, base_image_node: {node, input}, mask_image_node?, region_prompt_node?, region_prompt_format?: \"json\"|\"text\", global_prompt_node?, fold_regions_into_global?: true, sampler_node?, sampler_overrides?: {}, randomize_seed?: true, output_node, export_scale?: 2, mask_feather?: 0, description?} (a preset of your own, keys as the ComfyUI bridge's config.yaml), prompt?: string (the style prompt; empty or left out: the text after @ai-edit in the edit layer's name), artboards?: [i…] (0-based; default every artboard an edit box overlaps), feather?: number (mask feather in pixels; default the preset's), scale?: number (render pixels per point; default the preset's), seed?: integer (default random when the preset randomizes), trace?: false (Image Trace the result and expand it into paths), tracePreset?: string (imageTrace.makeAndExpand's preset), timeout?: 600 (seconds to wait for ComfyUI, per artboard)} edit the areas marked on layers named \"@ai-edit…\" with a model in ComfyUI: every leaf object on such a layer is a box over its bounds, its instruction its note (attributes.set note) or else its name. Each artboard a box overlaps is rendered without the edit layers, sent with the mask of its boxes and the prompts through the preset's workflow, and the image that comes back is placed on a new top layer \"ComfyUI Edit [preset] - <artboard>\" filling the artboard, as one undo step. A preset whose workflow still holds REPLACE_ME, or names a node it doesn't have, is refused, and so is a run ComfyUI refuses (a missing model file: its reasons are given). Not in the web build → {artboards: [{index, name, regions, layer, ids, traced?}], preset, seed?}",
+            "{url?: \"http://127.0.0.1:8188\" (the ComfyUI server; default: the VECTORCRAFT_COMFYUI_URL environment variable, else ComfyUI's own address), preset?: \"krea_2_turbo\" (default) | \"ideogram_4_6\" (see comfyui.presets) | {workflow: {…ComfyUI workflow in API format}, base_image_node: {node, input}, mask_image_node?, region_prompt_node?, region_prompt_format?: \"json\"|\"text\", global_prompt_node?, fold_regions_into_global?: true, sampler_node?, sampler_overrides?: {}, randomize_seed?: true, seed_input?: \"seed\" (the sampler's seed input; noise_seed for RandomNoise), comfy_url? (this preset's server when the run names none), output_node, export_scale?: 2, mask_feather?: 0, description?} (a preset of your own, keys as the ComfyUI bridge's config.yaml), prompt?: string (the style prompt; empty or left out: the text after @ai-edit in the edit layer's name), artboards?: [i…] (0-based; default every artboard an edit box overlaps), feather?: number (mask feather in pixels; default the preset's), scale?: number (render pixels per point; default the preset's), seed?: integer (default random when the preset randomizes), trace?: false (Image Trace the result and expand it into paths), tracePreset?: string (imageTrace.makeAndExpand's preset), timeout?: 600 (seconds to wait for ComfyUI, per artboard)} edit the areas marked on layers named \"@ai-edit…\" with a model in ComfyUI: every leaf object on such a layer is a box over its bounds, its instruction its note (attributes.set note) or else its name. Each artboard a box overlaps is rendered without the edit layers, sent with the mask of its boxes and the prompts through the preset's workflow, and the image that comes back is placed on a new top layer \"ComfyUI Edit [preset] - <artboard>\" filling the artboard, as one undo step. A preset whose workflow still holds REPLACE_ME, or names a node it doesn't have, is refused, and so is a run ComfyUI refuses (a missing model file: its reasons are given). Not in the web build → {artboards: [{index, name, regions, layer, ids, traced?}], preset, seed?}",
             has_doc,
             edit
+        ),
+        cmd!(
+            "comfyui.comment",
+            "Add AI Edit Comment",
+            [],
+            None,
+            "{text: string (what this area should become; at most 2000 characters), rect?: [x, y, width, height] (default: the bounds of the selected objects)} mark an area for comfyui.edit: an unfilled magenta box, 1 pt stroke, over rect on the topmost layer named \"@ai-edit…\", created on top (not printing) when there is none, with the text as its note and its name. The current layer and the selection stay as they were. One undo step → {id, layer, text, rect}",
+            has_doc,
+            comment
+        ),
+        cmd!(
+            query "comfyui.comments",
+            "AI Edit Comments",
+            [],
+            None,
+            "{} the boxes on layers named \"@ai-edit…\" that comfyui.edit sends, topmost layer first → {comments: [{id, layer, text (its note, else its name), rect: [x, y, width, height]}], prompt (the style prompt the first such layer's name carries)}",
+            has_doc,
+            comments
         ),
         cmd!(
             query "comfyui.presets",
             "ComfyUI Presets",
             [],
             None,
-            "{} → {presets: [{name, description, models: [{folder, file}] (what ComfyUI's models folder must hold), exportScale, maskFeather}], default, url (the server a run uses when none is given)}",
+            "{} → {presets: [{name, label, description, models: [{folder, file}] (what ComfyUI's models folder must hold), exportScale, maskFeather}], default, url (the server a run uses when none is given)}",
             always,
             presets
         ),
@@ -82,6 +103,126 @@ pub fn default_url() -> String {
     vectorcraft_comfy::server_url(None).unwrap_or_else(|_| vectorcraft_comfy::DEFAULT_URL.to_string())
 }
 
+const COMMENT: &str = "comfyui.comment";
+
+/// The most characters a comment keeps.
+pub const MAX_COMMENT_CHARS: usize = 2000;
+
+/// The note of object `id`, or empty.
+fn note_of(s: &mut Session, id: u64) -> String {
+    s.execute("attributes.info", &json!({ "id": id }))
+        .ok()
+        .and_then(|v| v.get("note").and_then(Value::as_str).map(str::to_string))
+        .unwrap_or_default()
+}
+
+fn comments(s: &mut Session, _: &Value) -> Result<Value> {
+    let inspect = s.execute("document.inspect", &json!({}))?;
+    let layers = regions::edit_layers(&inspect);
+    let mut out = vec![];
+    for layer in &layers {
+        let mut notes = |id: u64| note_of(s, id);
+        for b in regions::boxes(layer, &mut notes) {
+            let Rect { x, y, width, height } = b.rect;
+            out.push(json!({ "id": b.id, "layer": layer.id, "text": b.comment, "rect": [x, y, width, height] }));
+        }
+    }
+    let prompt = layers.iter().map(|l| l.prompt.clone()).find(|p| !p.is_empty()).unwrap_or_default();
+    Ok(json!({ "comments": out, "prompt": prompt }))
+}
+
+/// The rect `p` gives, else the union of the selected objects' bounds.
+fn comment_rect(s: &mut Session, p: &Value) -> Result<Rect> {
+    if let Some(v) = p.get("rect").filter(|v| !v.is_null()) {
+        let n: Vec<f64> = v.as_array().map(|a| a.iter().filter_map(Value::as_f64).collect()).unwrap_or_default();
+        return match n.as_slice() {
+            [x, y, w, h] if n.iter().all(|f| f.is_finite()) && *w > 0.0 && *h > 0.0 => Ok(Rect { x: *x, y: *y, width: *w, height: *h }),
+            _ => Err(bad(COMMENT, "`rect` must be [x, y, width, height] with a positive width and height")),
+        };
+    }
+    let selected: Vec<u64> = {
+        let st = s.doc()?;
+        st.selection.in_paint_order(&st.doc).into_iter().map(|id| id.0).collect()
+    };
+    if selected.is_empty() {
+        return Err(bad(COMMENT, "select the objects to comment on, or give `rect`"));
+    }
+    let inspect = s.execute("document.inspect", &json!({}))?;
+    let mut found: Option<(f64, f64, f64, f64)> = None;
+    let mut stack: Vec<&Value> = inspect.get("layers").and_then(Value::as_array).into_iter().flatten().collect();
+    while let Some(n) = stack.pop() {
+        stack.extend(n.get("children").and_then(Value::as_array).into_iter().flatten());
+        if n.get("id").and_then(Value::as_u64).is_none_or(|id| !selected.contains(&id)) {
+            continue;
+        }
+        let b = n.get("bounds");
+        let f = |k: &str| b.and_then(|b| b.get(k)).and_then(Value::as_f64).filter(|v| v.is_finite());
+        let (Some(x), Some(y), Some(w), Some(h)) = (f("x"), f("y"), f("width"), f("height")) else { continue };
+        found = Some(match found {
+            None => (x, y, x + w, y + h),
+            Some((x0, y0, x1, y1)) => (x0.min(x), y0.min(y), x1.max(x + w), y1.max(y + h)),
+        });
+    }
+    match found {
+        Some((x0, y0, x1, y1)) if x1 > x0 && y1 > y0 => Ok(Rect { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }),
+        _ => Err(bad(COMMENT, "the selection has no area to comment on: give `rect`")),
+    }
+}
+
+fn comment(s: &mut Session, p: &Value) -> Result<Value> {
+    let text = text_param(p, "text", COMMENT)?.map(str::trim).unwrap_or("");
+    if text.is_empty() {
+        return Err(bad(COMMENT, "missing `text`: what should this area become?"));
+    }
+    if text.chars().count() > MAX_COMMENT_CHARS {
+        return Err(bad(COMMENT, format!("`text` is longer than {MAX_COMMENT_CHARS} characters")));
+    }
+    let text = text.to_string();
+    let rect = comment_rect(s, p)?;
+    let own_group = s.active().is_some_and(|st| st.undo_group.is_none());
+    if own_group {
+        s.begin_named_undo_group(Some("Add AI Edit Comment".into()));
+    }
+    let r = add_comment(s, &text, rect);
+    if own_group {
+        s.end_undo_group(r.is_err());
+    }
+    r
+}
+
+fn add_comment(s: &mut Session, text: &str, rect: Rect) -> Result<Value> {
+    let (current, selection): (Option<u64>, Vec<u64>) = {
+        let st = s.doc()?;
+        (st.current_layer().map(|l| l.0), st.selection.in_paint_order(&st.doc).into_iter().map(|id| id.0).collect())
+    };
+    let inspect = s.execute("document.inspect", &json!({}))?;
+    let layer = match regions::edit_layers(&inspect).first() {
+        Some(l) => {
+            s.execute("layer.setCurrent", &json!({ "id": l.id }))?;
+            l.id
+        }
+        None => {
+            let made = s.execute("layer.new", &json!({ "name": regions::EDIT_LAYER_PREFIX, "top": true, "printable": false }))?;
+            made.get("id").and_then(Value::as_u64).ok_or_else(|| EngineError::Other("layer.new named no layer".into()))?
+        }
+    };
+    let Rect { x, y, width, height } = rect;
+    let made = s.execute("shape.rectangle", &json!({ "x": x, "y": y, "width": width, "height": height }))?;
+    let id = made.get("id").and_then(Value::as_u64).ok_or_else(|| EngineError::Other("shape.rectangle named no object".into()))?;
+    s.execute("paint.setFill", &json!({ "ids": [id], "none": true }))?;
+    s.execute("paint.setStroke", &json!({ "ids": [id], "color": "#ff00ff" }))?;
+    s.execute("stroke.set", &json!({ "ids": [id], "weight": 1 }))?;
+    s.execute("attributes.set", &json!({ "id": id, "note": text }))?;
+    let name: String = text.chars().take(120).collect();
+    s.execute("object.setProps", &json!({ "id": id, "name": name }))?;
+    // The user's layer and selection, as they were.
+    if let Some(l) = current.filter(|l| *l != layer) {
+        s.execute("layer.setCurrent", &json!({ "id": l }))?;
+    }
+    s.execute("select.set", &json!({ "ids": selection }))?;
+    Ok(json!({ "id": id, "layer": layer, "text": text, "rect": [x, y, width, height] }))
+}
+
 fn presets(_: &mut Session, _: &Value) -> Result<Value> {
     let list: Vec<Value> = preset::BUILTIN
         .iter()
@@ -89,7 +230,7 @@ fn presets(_: &mut Session, _: &Value) -> Result<Value> {
             let p = preset::builtin(name)?;
             let models: Vec<Value> = preset::builtin_models(name).iter().map(|(folder, file)| json!({ "folder": folder, "file": file })).collect();
             Some(
-                json!({ "name": name, "description": p.description, "models": models, "exportScale": p.export_scale, "maskFeather": p.mask_feather }),
+                json!({ "name": name, "label": preset::builtin_label(name), "description": p.description, "models": models, "exportScale": p.export_scale, "maskFeather": p.mask_feather }),
             )
         })
         .collect();
@@ -296,8 +437,9 @@ fn artboards_param(p: &Value) -> Result<Option<Vec<usize>>> {
 }
 
 fn prepare(s: &mut Session, p: &Value) -> Result<ComfyRun> {
-    let url = vectorcraft_comfy::server_url(text_param(p, "url", EDIT)?).map_err(|e| bad(EDIT, e.to_string()))?;
     let (preset_name, preset) = preset_of(p)?;
+    let given_url = text_param(p, "url", EDIT)?.filter(|u| !u.trim().is_empty()).or(preset.comfy_url.as_deref());
+    let url = vectorcraft_comfy::server_url(given_url).map_err(|e| bad(EDIT, e.to_string()))?;
     let scale = number_or(p, "scale", preset.export_scale, EDIT)?;
     if !(scale.is_finite() && scale > 0.0 && scale <= 16.0) {
         return Err(bad(EDIT, "`scale` must be more than 0 and at most 16 pixels per point"));

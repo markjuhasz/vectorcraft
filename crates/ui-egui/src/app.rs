@@ -256,6 +256,7 @@ impl VectorcraftApp {
             trace_runs: Default::default(),
             comfy_runs: Default::default(),
             concept_runs: Default::default(),
+            ai_edit: Default::default(),
             retype_runs: Default::default(),
             #[cfg(not(target_arch = "wasm32"))]
             language_packs: Default::default(),

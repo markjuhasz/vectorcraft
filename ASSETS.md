@@ -16,6 +16,15 @@
 | `crates/text/patterns/hyph-or.tex` | Santhosh Thottingal | https://github.com/hyphenation/tex-hyphen/blob/5684c0f51c0b81133db2efbe60a408b4155a3ff5/hyph-utf8/tex/generic/hyph-utf8/patterns/tex/hyph-or.tex | MIT (selected option) | Unmodified; full license in file |
 | `crates/text/patterns/hyph-as.tex` | Santhosh Thottingal | https://github.com/hyphenation/tex-hyphen/blob/5684c0f51c0b81133db2efbe60a408b4155a3ff5/hyph-utf8/tex/generic/hyph-utf8/patterns/tex/hyph-as.tex | MIT (selected option) | Unmodified; full license in file |
 
+## ComfyUI workflows
+
+The model graphs the ComfyUI region edit sends (`comfyui.edit`'s built-in presets, the Python bridge and the AI Studio copy). Workflow JSON, not code; ComfyUI's own source was not read.
+
+| Asset | Author | Source | Licence | Notes |
+|---|---|---|---|---|
+| `crates/comfy/workflows/krea_2_turbo_edit.json`, `integrations/comfyui-bridge/workflows/krea_2_turbo_edit.json` | VectorCraft fork contributors | Built in ComfyUI from its node list (`/object_info`) | MIT OR Apache-2.0 (this repository's) | Masked-latent inpaint for Krea 2 Turbo |
+| `crates/comfy/workflows/ideogram_4_6_edit.json`, `integrations/comfyui-bridge/workflows/ideogram_4_6_edit.json`, `integrations/aistudio/workflows/ideogram_4_6_edit.json` | Comfy Org (template); adapted by VectorCraft fork contributors | Comfy-Org/workflow_templates `templates/image_ideogram_4_6_image_edit.json` (https://github.com/Comfy-Org/workflow_templates), as served by ComfyUI 0.48.0 | MIT | Converted to API format; the magic prompt LoRA left out, the region mask added (grown, into Ideogram46Snapback and a masked composite), the Qwen3-VL 8B fp8 encoder instead of int8 |
+
 ## Printing-condition characterization data
 
 Fogra's terms (https://fogra.org/en/downloads/work-tools/characterisation-data): "Free use and redistribution of the Fogra characterisation data is permitted, including redistribution as part of commercial and non-commercial software, provided that the data are distributed unmodified and Fogra is identified as the source. The designation FOGRAxx may be used solely to identify the respective reference data. Such use does not imply certification, approval or endorsement by Fogra." VectorCraft computes its Coated CMYK (FOGRA51) and Uncoated CMYK (FOGRA52) working spaces from these files at run time; the files themselves are not changed.
