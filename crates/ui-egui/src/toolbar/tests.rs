@@ -1152,6 +1152,7 @@ fn selecting_direct_selection_keeps_tool_icons_visible() {
     assert!(menu_open(&nodes), "a right click opens the slot's flyout");
     assert_slots_show_icons(&app, &nodes, &out, &tex, "right-click flyout open");
     let row = flyout_row(&nodes, "directSelection").expect("the flyout lists Direct Selection").center();
+    assert!(flyout_row(&nodes, "artboard").is_some(), "the flyout lists the Artboard tool beside Direct Selection");
     tracked_frame(&mut app, &ctx, &mut tex, t, vec![away(row), button(row, PointerButton::Primary, true)], size);
     tracked_frame(&mut app, &ctx, &mut tex, t + 0.05, vec![button(row, PointerButton::Primary, false)], size);
     t += 0.1;

@@ -125,9 +125,10 @@ pub(crate) fn strips_follow(app: &mut VectorcraftApp, owner: &Owner, shown: bool
     }
 }
 
-/// The Basic toolbar: (category, slots); each slot is a flyout group (first = default).
+/// The Basic toolbar: (category, slots); each slot is a flyout group (first = default). Fork: the
+/// Artboard tool (Shift+O) is in Direct Selection's group, so the toolbar shows it.
 pub const BASIC: &[(&str, &[&[&str]])] = &[
-    ("Select", &[&["selection"], &["directSelection", "groupSelection"], &["lasso", "enclosingLasso", "polygonalLasso", "magicWand"]]),
+    ("Select", &[&["selection"], &["directSelection", "groupSelection", "artboard"], &["lasso", "enclosingLasso", "polygonalLasso", "magicWand"]]),
     (
         "Shapes",
         &[
