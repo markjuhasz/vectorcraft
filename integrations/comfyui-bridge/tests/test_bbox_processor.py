@@ -81,3 +81,14 @@ def test_boxes_take_their_note_before_their_name():
     }
     got = {b.node_id: b.comment for b in bp.boxes_in_layer(layer, {2: "Change headline to NEON 2026"})}
     assert got == {2: "Change headline to NEON 2026", 3: "", 5: "lamp"}
+
+
+def test_ideogram_boxes_are_y_first_on_a_1000_grid_and_prompts_use_words():
+    from bbox_processor import Artboard, EditBox, Rect, build_regions, combined_prompt, grid_box
+
+    ab = Artboard(index=0, id="ab_1", name="A", rect=Rect(x=0, y=0, width=200, height=100))
+    box = EditBox(node_id=1, comment="a kite", rect=Rect(x=150, y=10, width=40, height=30))
+    r = build_regions(ab, [(box, box.rect)], 400, 200, "ideogram_4_6", "")
+    assert r.regions[0].bbox_ideogram == [100, 750, 400, 950]
+    assert combined_prompt(r) == "In the top right area: a kite"
+    assert grid_box((0, 0, 1, 1), 2000, 2000) == [0, 0, 1, 1]

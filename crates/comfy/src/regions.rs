@@ -35,7 +35,7 @@ impl Rect {
     }
 
     /// `{x, y, width, height}` with finite numbers and a positive size.
-    fn from_json(v: &Value) -> Option<Rect> {
+    pub(crate) fn from_json(v: &Value) -> Option<Rect> {
         let n = |k: &str| v.get(k).and_then(Value::as_f64).filter(|f| f.is_finite());
         let r = Rect { x: n("x")?, y: n("y")?, width: n("width")?, height: n("height")? };
         (r.width > 0.0 && r.height > 0.0).then_some(r)
@@ -93,7 +93,7 @@ fn starts_with_prefix(name: &str) -> bool {
     name.get(..EDIT_LAYER_PREFIX.len()).is_some_and(|p| p.eq_ignore_ascii_case(EDIT_LAYER_PREFIX))
 }
 
-fn children(n: &Value) -> &[Value] {
+pub(crate) fn children(n: &Value) -> &[Value] {
     n.get("children").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default()
 }
 

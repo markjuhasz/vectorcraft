@@ -48,7 +48,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "ComfyUI Region Edit…",
             ["Object"],
             None,
-            "{url?: \"http://127.0.0.1:8188\" (the ComfyUI server; default: the VECTORCRAFT_COMFYUI_URL environment variable, else ComfyUI's own address), preset?: \"krea_2_turbo\" (default) | \"ideogram_4_6\" (see comfyui.presets) | {workflow: {…ComfyUI workflow in API format}, base_image_node: {node, input}, mask_image_node?, region_prompt_node?, region_prompt_format?: \"json\"|\"text\", global_prompt_node?, fold_regions_into_global?: true, sampler_node?, sampler_overrides?: {}, randomize_seed?: true, seed_input?: \"seed\" (the sampler's seed input; noise_seed for RandomNoise), comfy_url? (this preset's server when the run names none), output_node, export_scale?: 2, mask_feather?: 0, description?} (a preset of your own, keys as the ComfyUI bridge's config.yaml), prompt?: string (the style prompt; empty or left out: the text after @ai-edit in the edit layer's name), artboards?: [i…] (0-based; default every artboard an edit box overlaps), feather?: number (mask feather in pixels; default the preset's), scale?: number (render pixels per point; default the preset's), seed?: integer (default random when the preset randomizes), mode?: \"whole\" (default: one generation per artboard with every box in it) | \"areas\" (one generation per box, of the box with context round it), regions?: [{rect: [x, y, width, height], text}] (the areas to edit, instead of the @ai-edit boxes), style?: id | [id…] (style presets, see comfyui.stylePresets: their phrase for the model is added to the prompt), references?: [object id | {id} | {path} | {dataBase64}…] (reference images, in order: an object is rendered alone; Ideogram 4.6 takes up to 4, Krea 2 Turbo none), expansion?: \"off\" (default) | \"local\" | \"magic\" (Ideogram 4.6 only: expand the request into Ideogram's JSON caption first; local: a local OpenAI-style chat server writes it in seconds, from the request and the render, and is asked to release its model after, whatever happens; if it fails the plain prompt runs and captionWarning says why; magic: the in-graph Magic Prompt node, about 10 minutes on a laptop), captioner?: {url, model, freeComfy?: true (ask ComfyUI to free its memory first)} (for local), caption?: string (an Ideogram caption to run as it is, such as one a run wrote and the user edited), magicPrompt?: bool (as expansion \"magic\"), trace?: false (Image Trace the result and expand it into paths), tracePreset?: string (imageTrace.makeAndExpand's preset), timeout?: 600 (seconds to wait for ComfyUI, per artboard)} edit the areas marked on layers named \"@ai-edit…\" with a model in ComfyUI: every leaf object on such a layer is a box over its bounds, its instruction its note (attributes.set note) or else its name. Each artboard a box overlaps is rendered without the edit layers, sent with the mask of its boxes and the prompts through the preset's workflow, and the image is rendered on white where the artboard is clear, and what comes back is placed on a new top layer \"ComfyUI Edit [preset] - <artboard>\" over the edited areas only (cropped to them, the feathered mask as its alpha), as one undo step. A preset whose workflow still holds REPLACE_ME, or names a node it doesn't have, is refused, and so is a run ComfyUI refuses (a missing model file: its reasons are given). Not in the web build → {artboards: [{index, name, regions, layer, ids, traced?, caption? (the caption it ran with)}], preset, seed?, captionWarning?}",
+            "{url?: \"http://127.0.0.1:8188\" (the ComfyUI server; default: the VECTORCRAFT_COMFYUI_URL environment variable, else ComfyUI's own address), preset?: \"krea_2_turbo\" (default) | \"ideogram_4_6\" (see comfyui.presets) | {workflow: {…ComfyUI workflow in API format}, base_image_node: {node, input}, mask_image_node?, region_prompt_node?, region_prompt_format?: \"json\"|\"text\", global_prompt_node?, fold_regions_into_global?: true, sampler_node?, sampler_overrides?: {}, randomize_seed?: true, seed_input?: \"seed\" (the sampler's seed input; noise_seed for RandomNoise), comfy_url? (this preset's server when the run names none), output_node, export_scale?: 2, mask_feather?: 0, description?} (a preset of your own, keys as the ComfyUI bridge's config.yaml), prompt?: string (the style prompt; empty or left out: the text after @ai-edit in the edit layer's name), artboards?: [i…] (0-based; default every artboard an edit box overlaps), feather?: number (mask feather in pixels; default the preset's), scale?: number (render pixels per point; default the preset's), seed?: integer (default random when the preset randomizes), mode?: \"whole\" (default: one generation per artboard with every box in it) | \"areas\" (one generation per box, of the box with context round it), regions?: [{rect: [x, y, width, height], text}] (the areas to edit, instead of the @ai-edit boxes), style?: id | [id…] (style presets, see comfyui.stylePresets: their phrase for the model is added to the prompt), references?: [object id | {id} | {path} | {dataBase64}…] (reference images, in order: an object is rendered alone; Ideogram 4.6 takes up to 4, Krea 2 Turbo none), expansion?: \"off\" (default) | \"local\" | \"magic\" (Ideogram 4.6 only: expand the request into Ideogram's JSON caption first; local: a local OpenAI-style chat server writes it in seconds, from the request and the render, and is asked to release its model after, whatever happens; if it fails, the caption still has VectorCraft's boxes and your instructions, and captionWarning says why; magic: the in-graph Magic Prompt node, about 10 minutes on a laptop), captioner?: {url, model, freeComfy?: true (ask ComfyUI to free its memory first)} (for local), captionFormat?: \"layout\" (default: Ideogram's generation caption of the edited image, every element's bbox [y_min, x_min, y_max, x_max] on the 0–1000 grid of the image sent, computed by VectorCraft from the edit areas and the artwork's main objects; the model writes only the descriptions, by element id) | \"edit\" (an instruction_caption, places in words), boxesOverlay?: folder (save each image sent and the same with its boxes drawn on it, <artboard>_sent.png and <artboard>_boxes.png), caption?: string (an Ideogram caption to run as it is, such as one a run wrote and the user edited), magicPrompt?: bool (as expansion \"magic\"), trace?: false (Image Trace the result and expand it into paths), tracePreset?: string (imageTrace.makeAndExpand's preset), timeout?: 600 (seconds to wait for ComfyUI, per artboard)} edit the areas marked on layers named \"@ai-edit…\" with a model in ComfyUI: every leaf object on such a layer is a box over its bounds, its instruction its note (attributes.set note) or else its name. Each artboard a box overlaps is rendered without the edit layers, sent with the mask of its boxes and the prompts through the preset's workflow, and the image is rendered on white where the artboard is clear, and what comes back is placed on a new top layer \"ComfyUI Edit [preset] - <artboard>\" over the edited areas only (cropped to them, the feathered mask as its alpha, and clear where the result differs from the render by no more than a small colour drift), as one undo step. A preset whose workflow still holds REPLACE_ME, or names a node it doesn't have, is refused, and so is a run ComfyUI refuses (a missing model file: its reasons are given). Not in the web build → {artboards: [{index, name, regions, layer, ids, traced?, caption? (the caption it ran with)}], preset, seed?, captionWarning?}",
             has_doc,
             edit
         ),
@@ -75,7 +75,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "AI Edit Selection",
             [],
             None,
-            "{prompt: string (what the selected area should become), padding?: 8 (points round the selection's bounds), mode?, preset?, style?, references?, expansion?, captioner?, caption?, magicPrompt?, seed?, scale?, feather?, trace?, tracePreset?, url?, timeout? (as comfyui.edit)} comfyui.edit of one area: the selected objects' bounds, padded, with prompt as its instruction; no comment box is made → as comfyui.edit",
+            "{prompt: string (what the selected area should become), padding?: 8 (points round the selection's bounds), mode?, preset?, style?, references?, expansion?, captioner?, captionFormat?, boxesOverlay?, caption?, magicPrompt?, seed?, scale?, feather?, trace?, tracePreset?, url?, timeout? (as comfyui.edit)} comfyui.edit of one area: the selected objects' bounds, padded, with prompt as its instruction; no comment box is made → as comfyui.edit",
             has_doc,
             edit_selection
         ),
@@ -330,6 +330,8 @@ struct Job {
     /// pixels `[x0, y0, x1, y1]`.
     place: (Rect, [u32; 4]),
     regions: EditRegions,
+    /// The render's elements with their boxes on Ideogram's grid, for a layout caption.
+    elements: Vec<vectorcraft_comfy::layout::Element>,
 }
 
 /// How a run generates: one image per artboard with every box in it, or one per box.
@@ -420,7 +422,7 @@ pub struct ComfyRun {
 pub enum Expansion {
     Off,
     /// A local chat server writes Ideogram's JSON caption from the request and the render.
-    Local(vectorcraft_comfy::caption::Captioner),
+    Local(vectorcraft_comfy::caption::Captioner, vectorcraft_comfy::caption::Format),
     /// Ideogram 4.6's Magic Prompt node, in the graph (slow on a laptop).
     Magic,
 }
@@ -449,7 +451,12 @@ fn expansion_param(p: &Value, preset: &Preset) -> Result<Expansion> {
             let url = field("url").ok_or_else(|| bad(EDIT, "`captioner.url` is missing: the captioner's server address"))?;
             let model = field("model").ok_or_else(|| bad(EDIT, "`captioner.model` is missing: the model id the server runs"))?;
             let free_comfy = c.get("freeComfy").and_then(Value::as_bool).unwrap_or(true);
-            Expansion::Local(vectorcraft_comfy::caption::Captioner { url, model, free_comfy })
+            let format = match text_param(p, "captionFormat", EDIT)? {
+                None | Some("layout") => vectorcraft_comfy::caption::Format::Layout,
+                Some("edit") => vectorcraft_comfy::caption::Format::Edit,
+                Some(_) => return Err(bad(EDIT, "`captionFormat` must be \"layout\" (boxes VectorCraft places) or \"edit\" (an edit instruction)")),
+            };
+            Expansion::Local(vectorcraft_comfy::caption::Captioner { url, model, free_comfy }, format)
         }
         (Some(_), _) => return Err(bad(EDIT, "`expansion` must be \"off\", \"local\" or \"magic\"")),
     };
@@ -457,7 +464,7 @@ fn expansion_param(p: &Value, preset: &Preset) -> Result<Expansion> {
         Expansion::Magic if preset.magic_prompt_node.is_none() => {
             Err(bad(EDIT, "this model has no Magic Prompt (magicPrompt): only Ideogram 4.6 has"))
         }
-        Expansion::Local(_) if preset.magic_prompt_node.is_none() => {
+        Expansion::Local(..) if preset.magic_prompt_node.is_none() => {
             Err(bad(EDIT, "the local captioner writes Ideogram 4.6's JSON caption: this model takes a plain prompt, so use expansion \"off\""))
         }
         _ => Ok(e),
@@ -497,7 +504,7 @@ impl ComfyRun {
     /// The local captioner's address, when the run has one write its caption.
     pub fn captioner_url(&self) -> Option<String> {
         match (&self.expansion, &self.caption) {
-            (Expansion::Local(c), None) => Some(c.url.clone()),
+            (Expansion::Local(c, _), None) => Some(c.url.clone()),
             _ => None,
         }
     }
@@ -551,25 +558,29 @@ impl ComfyRun {
                 let combined = regions::combined_prompt(&job.regions);
                 let caption = match (&self.caption, &self.expansion) {
                     (Some(c), _) => Some(c.clone()),
-                    (None, Expansion::Local(cap)) => {
+                    (None, Expansion::Local(cap, format)) => {
                         let refs: Vec<String> = self.references.iter().map(|r| vectorcraft_format::base64_encode(r)).collect();
                         let stage = |st: vectorcraft_comfy::caption::Stage| match st {
                             vectorcraft_comfy::caption::Stage::FreeingComfy => progress(at(Stage::FreeingComfy)),
                             vectorcraft_comfy::caption::Stage::Writing(secs) => progress(at(Stage::Captioning(secs))),
                             vectorcraft_comfy::caption::Stage::Releasing => true,
                         };
-                        match cap.caption(
-                            &self.url,
-                            &regions::located_prompt(&job.regions),
-                            Some(&vectorcraft_format::base64_encode(&job.png)),
-                            &refs,
-                            &stage,
-                        ) {
+                        let instruction = regions::located_prompt(&job.regions);
+                        let render = vectorcraft_format::base64_encode(&job.png);
+                        let req = vectorcraft_comfy::caption::Request {
+                            instruction: &instruction,
+                            render_b64: &render,
+                            references_b64: &refs,
+                            elements: &job.elements,
+                            format: *format,
+                        };
+                        match cap.caption(&self.url, &req, &stage) {
                             Ok(c) => Some(c),
                             Err(vectorcraft_comfy::Error::Cancelled) => return Err(EngineError::Cancelled),
                             Err(e) => {
-                                caption_warning = Some(format!("the local captioner failed, so the plain prompt was used: {e}"));
-                                None
+                                // The caption still has our boxes and the instructions, without the model's words.
+                                caption_warning = Some(format!("the local captioner failed, so the caption has only your instructions: {e}"));
+                                Some(vectorcraft_comfy::caption::assemble(&req, None))
                             }
                         }
                     }
@@ -852,6 +863,8 @@ fn prepare(s: &mut Session, p: &Value) -> Result<ComfyRun> {
         }
     }
     let mode = mode_param(p)?;
+    // Where to save each render and its boxes drawn on it, to check them by eye.
+    let overlay_dir = text_param(p, "boxesOverlay", EDIT)?.map(str::trim).filter(|t| !t.is_empty()).map(str::to_string);
     let mut jobs = vec![];
     for (ab, hits) in &matched {
         // Whole image: the artboard with every box in it. Per area: each box with context round it.
@@ -897,7 +910,19 @@ fn prepare(s: &mut Session, p: &Value) -> Result<ComfyRun> {
                 height: f64::from(pbox[3] - pbox[1]) * sy,
             };
             let alpha = alpha_img.into_raw();
-            jobs.push(Job { artboard: ab.index, name: ab.name.clone(), png, mask, alpha, size: (w, h), place: (page, pbox), regions });
+            let layers = inspect.get("layers").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+            let elements = vectorcraft_comfy::layout::elements(&regions, layers, &frame, w, h);
+            if let Some(dir) = &overlay_dir {
+                let id = &regions.artboard_id;
+                let drawn = vectorcraft_comfy::layout::overlay(&png, &elements).map_err(comfy_err)?;
+                for (name, bytes) in [(format!("{id}_sent.png"), &png), (format!("{id}_boxes.png"), &drawn)] {
+                    let path = std::path::Path::new(dir).join(name);
+                    let path = path.to_string_lossy().into_owned();
+                    crate::file_access::check_write(&path).map_err(|e| bad(EDIT, e))?;
+                    std::fs::write(&path, bytes).map_err(|e| bad(EDIT, format!("can't write {path}: {e}")))?;
+                }
+            }
+            jobs.push(Job { artboard: ab.index, name: ab.name.clone(), png, mask, alpha, size: (w, h), place: (page, pbox), regions, elements });
         }
     }
     if jobs.is_empty() {
@@ -956,6 +981,7 @@ fn cut_out(job: &Job, result: &[u8]) -> Result<Vec<u8>> {
     let img = image::load_from_memory(result).map_err(|e| EngineError::Other(format!("ComfyUI's result can't be read: {e}")))?.to_rgba8();
     let (w, h) = job.size;
     let img = if img.dimensions() == (w, h) { img } else { image::imageops::resize(&img, w, h, image::imageops::FilterType::Lanczos3) };
+    let sent = image::load_from_memory(&job.png).ok().map(|i| i.to_rgba8()).filter(|i| i.dimensions() == (w, h));
     let [x0, y0, x1, y1] = job.place.1;
     let mut out = image::RgbaImage::new(x1.saturating_sub(x0).max(1), y1.saturating_sub(y0).max(1));
     for (ox, oy, px) in out.enumerate_pixels_mut() {
@@ -965,7 +991,10 @@ fn cut_out(job: &Job, result: &[u8]) -> Result<Vec<u8>> {
         }
         let mut c = *img.get_pixel(x, y);
         let a = job.alpha.get((y as usize) * (w as usize) + x as usize).copied().unwrap_or(0);
-        c.0[3] = ((u16::from(c.0[3]) * u16::from(a)) / 255) as u8;
+        // Where the result is the render all but a model's small colour drift, the artwork shows
+        // through: no faint square of slightly other colour round what changed.
+        let keep = sent.as_ref().map_or(255, |s| changed(s.get_pixel(x, y).0, c.0));
+        c.0[3] = ((u32::from(c.0[3]) * u32::from(a) * u32::from(keep)) / (255 * 255)) as u8;
         *px = c;
     }
     let mut bytes = vec![];
@@ -974,6 +1003,20 @@ fn cut_out(job: &Job, result: &[u8]) -> Result<Vec<u8>> {
         .map_err(|e| EngineError::Other(e.to_string()))?;
     Ok(bytes)
 }
+
+/// How much a result pixel `b` differs from the sent one `a`, as an alpha: 0 for a drift of at most
+/// [`DRIFT`] on every channel, 255 from twice that, a ramp between.
+pub(crate) fn changed(a: [u8; 4], b: [u8; 4]) -> u8 {
+    let d = (0..3).map(|i| a[i].abs_diff(b[i])).max().unwrap_or(0);
+    match d {
+        d if d <= DRIFT => 0,
+        d if d >= 2 * DRIFT => 255,
+        d => ((u32::from(d - DRIFT) * 255) / u32::from(DRIFT)) as u8,
+    }
+}
+
+/// The colour drift a model leaves on pixels it didn't mean to change, per channel.
+const DRIFT: u8 = 10;
 
 fn place_all(s: &mut Session, g: &Generated) -> Result<Vec<Value>> {
     let mut out = vec![];
