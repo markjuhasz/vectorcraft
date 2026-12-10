@@ -80,7 +80,8 @@ pub fn about_info(app: &mut VectorcraftApp) -> AboutInfo {
         .links(links)
         .built_with(built_with)
         .icon(crate::brand::image());
-    if !discord.is_empty() {
+    // Fork hook: no community link with `fork_ui::SHOW_COMMUNITY` off.
+    if crate::fork_ui::SHOW_COMMUNITY && !discord.is_empty() {
         info = info.community(AboutLink::new(tl!("Join our Discord"), discord));
     }
     info

@@ -48,6 +48,8 @@ mod fields;
 mod file_asks;
 pub mod find_font;
 pub mod font_menu;
+// Fork hook: switches for interface parts this build hides.
+pub mod fork_ui;
 mod frame_rate;
 mod free_transform;
 pub mod graphics;
