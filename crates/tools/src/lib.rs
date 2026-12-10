@@ -9,6 +9,7 @@
 #![doc(test(attr(forbid(unsafe_code))))]
 
 pub mod addons;
+pub mod aiedit;
 pub mod bbox;
 pub mod blendwidget;
 pub mod builder;
@@ -399,6 +400,7 @@ pub fn create(id: &str) -> Box<dyn Tool> {
             .or_else(|| distort::create(other))
             .or_else(|| extra::create(other))
             .or_else(|| slice::create(other))
+            .or_else(|| aiedit::create(other))
             .or_else(|| printtiling::create(other))
             .or_else(|| cropimage::create(other))
             .or_else(|| cut::create(other))

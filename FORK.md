@@ -60,6 +60,33 @@ everything outside the boxes identical. It needs, in ComfyUI's `models/` folder,
 and `vae/flux2-vae.safetensors`, and a ComfyUI with the Ideogram 4.6 nodes (0.48.0 has them). A 512 ×
 512 pt artboard takes about 2.5 minutes on Apple Silicon.
 
+### AI Edit in the task bar, the AI Edit tool and the local captioner
+
+With artwork selected, the Contextual Task Bar has **AI Edit** (also *Object › AI Edit…*,
+which Keyboard Shortcuts can bind). Its popover takes the instruction (Enter or **Generate** runs it; **Add Comment** only marks
+the area), the model, **Whole Image** (one generation per artboard with every comment, one mask) or
+**Per Area** (one generation per comment, of its area with some context round it), style presets
+(`comfyui.stylePresets`; written for Krea 2 and Ideogram's prompting advice), and reference images:
+**Use Selection** takes the selected art (rendered alone), **Add Image File…** a file. Ideogram 4.6
+takes up to 4 references; Krea 2 Turbo none, and says so. The selection runs as
+`comfyui.editSelection` (its padded bounds, no comment box).
+
+The **AI Edit tool** (Shift+I, with Artboard and Slice) drags a rectangle and opens the same popover
+there; clicking a box already on the `@ai-edit` layer opens it with that comment's text to change.
+
+Results are rendered on white where the artboard is clear (ComfyUI drops alpha, which turned clear
+areas black) and placed cropped to the marked areas, the feathered mask as their alpha.
+
+**Prompt expansion** (Ideogram 4.6): *Off*, *Local Captioner* or *Magic Prompt* (the template's own
+node, about 10 minutes per caption on a laptop). The local captioner is any OpenAI-style chat server
+on this computer, such as Splash with a Qwen model: set its address and model id in the AI Edit
+panel (kept in `AI Edit.json` next to the preferences). A run asks ComfyUI to free its memory
+(optional), asks the server for Ideogram's JSON caption from the instruction and the render, checks
+the JSON, then always asks the server to release its model (`POST /v1/memory/release`), on errors and
+Cancel too. A caption that fails falls back to the plain prompt, with a status message. The caption
+used is shown in the popover and the panel, to change and run again (`caption`). The default is the
+local captioner once it is set up, else Off.
+
 The code: `crates/ui-egui/src/panels/ai_edit.rs`, with hook lines in `panels.rs`, `state.rs`,
 `lib.rs`, `app.rs` and `menus/tree.rs`; the commands are in `crates/engine/src/cmd/comfyui.rs`.
 

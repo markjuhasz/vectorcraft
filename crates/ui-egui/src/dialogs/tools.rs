@@ -25,6 +25,8 @@ fn click_of(p: &Value) -> Option<Click> {
 /// A click with a shape tool opens its size dialog.
 pub fn open_tool_dialog(app: &mut VectorcraftApp, kind: &str, p: Value) {
     match kind {
+        // The AI Edit tool's area, or the comment it clicked: its prompt popover.
+        crate::panels::ai_edit::ID => crate::panels::ai_edit::open_from_tool(app, &p),
         "rectangle" | "ellipse" | "roundedRectangle" | "polygon" | "star" | "lineSegment" | "spiral" | "arc" | "rectangularGrid" | "polarGrid" => {
             shapes::open(app, kind, click_of(&p));
         }

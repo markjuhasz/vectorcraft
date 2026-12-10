@@ -144,6 +144,7 @@ pub const TOOL_GROUPS: &[&[ToolInfo]] = &[
         t("artboard", "Artboard Tool", Some("Shift+O"), "tool-artboard"),
         t("slice", "Slice Tool", Some("Shift+K"), "tool-slice"),
         t("sliceSelection", "Slice Selection Tool", None, "tool-slice-select"),
+        t("aiEdit", "AI Edit Tool", Some("Shift+I"), "tool-ai-edit"),
     ],
     &[
         t("hand", "Hand Tool", Some("H"), "tool-hand"),

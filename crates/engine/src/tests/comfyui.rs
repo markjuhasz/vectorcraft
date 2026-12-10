@@ -40,16 +40,18 @@ fn an_edit_sends_the_render_mask_and_prompt_and_places_the_result_over_the_artbo
     assert_eq!(vectorcraft_comfy::png_size(render).unwrap(), (400, 200));
     assert_eq!(mask.get_pixel(100, 100).0[0], 255, "inside the box is edited");
     assert_eq!(mask.get_pixel(10, 10).0[0], 0, "outside it is kept");
-    // The box (painted with the default fill) doesn't show in the render: the artboard is clear there.
+    // The box (painted with the default fill) doesn't show in the render, and where the artboard
+    // is clear the render is white, not transparent: ComfyUI drops alpha and it would come back black.
     let rendered = image::load_from_memory(render).unwrap().to_rgba8();
-    assert_eq!(rendered.get_pixel(150, 120).0[3], 0, "the edit layer is left out of the render");
-    assert!(rendered.get_pixel(70, 70).0[3] > 0, "the art under it is rendered");
+    assert_eq!(rendered.get_pixel(150, 120).0, [255, 255, 255, 255], "the edit layer is left out, clear is white");
+    assert!(rendered.pixels().all(|p| p.0[3] == 255), "nothing in the render is transparent");
+    assert!(rendered.pixels().any(|p| p.0[..3] != [255, 255, 255]), "the art under it is rendered");
     let wf = &st.queued[0];
     let prompt = wf["6"]["inputs"]["text"].as_str().unwrap();
-    assert!(prompt.starts_with("flat poster") && prompt.contains("turn this into a cloud"), "{prompt}");
+    assert!(prompt.starts_with("turn this into a cloud") && prompt.contains("flat poster"), "{prompt}");
     assert_eq!(wf["13"]["inputs"]["seed"], 7);
     drop(st);
-    // Placed on a new top layer, filling the artboard.
+    // Placed on a new top layer, over the box and a little round it: not the whole artboard.
     let placed = &r["artboards"][0];
     assert_eq!(placed["regions"], 1);
     assert_eq!(layer_names(&s).len(), layers_before.len() + 1);
@@ -58,7 +60,11 @@ fn an_edit_sends_the_render_mask_and_prompt_and_places_the_result_over_the_artbo
     let top = &b["layers"][0];
     assert!(top["name"].as_str().unwrap().starts_with("ComfyUI Edit [krea_2_turbo]"), "{top}");
     let bounds = &top["children"][0]["bounds"];
-    assert_eq!((bounds["x"].as_f64(), bounds["width"].as_f64(), bounds["height"].as_f64()), (Some(0.0), Some(200.0), Some(100.0)));
+    let (x, y, w, h) =
+        (bounds["x"].as_f64().unwrap(), bounds["y"].as_f64().unwrap(), bounds["width"].as_f64().unwrap(), bounds["height"].as_f64().unwrap());
+    assert!((0.0..=20.0).contains(&x) && (0.0..=30.0).contains(&y), "{bounds}");
+    assert!((80.0..=110.0).contains(&(x + w)) && (70.0..=100.0).contains(&(y + h)), "{bounds}");
+    assert!(w < 200.0 && h <= 100.0, "{bounds}");
     assert_eq!(top["children"][0]["id"].as_u64(), Some(id.0));
     // One undo step takes it all back.
     run(&mut s, "edit.undo", json!({}));
@@ -173,6 +179,127 @@ fn comments_drive_an_ideogram_edit() {
     let st = fake.state.lock().unwrap();
     let wf = &st.queued[0];
     assert_eq!(wf["13"]["inputs"]["noise_seed"], 9, "RandomNoise takes the seed");
-    assert!(wf["6"]["inputs"]["text"].as_str().unwrap().contains("a red kite"));
+    assert!(wf["22"]["inputs"]["value"].as_str().unwrap().contains("a red kite"));
+    assert_eq!(wf["24"]["inputs"]["switch"], false, "Magic Prompt is off unless asked for");
     assert_eq!(st.uploads.len(), 2, "the render and the mask Snapback keeps the edit inside");
+}
+
+/// Two comments 100 pt apart on one artboard.
+fn two_comments() -> Session {
+    let mut s = Session::new();
+    run(&mut s, "file.new", json!({"width": 300, "height": 100}));
+    run(&mut s, "comfyui.comment", json!({"text": "a sun", "rect": [10, 10, 30, 30]}));
+    run(&mut s, "comfyui.comment", json!({"text": "a boat", "rect": [250, 60, 30, 30]}));
+    s
+}
+
+#[test]
+fn the_whole_image_is_one_generation_with_every_comment_and_their_union_mask() {
+    let fake = vectorcraft_comfy::fake::start("16").unwrap();
+    let mut s = two_comments();
+    let r = run(&mut s, "comfyui.edit", json!({"url": fake.url, "scale": 1}));
+    let st = fake.state.lock().unwrap();
+    assert_eq!(st.queued.len(), 1, "one /prompt");
+    let prompt = st.queued[0]["6"]["inputs"]["text"].as_str().unwrap();
+    assert!(prompt.contains("top left area: a sun") && prompt.contains("bottom right area: a boat"), "{prompt}");
+    let mask = image::load_from_memory(&st.uploads[1].1).unwrap().to_luma8();
+    assert_eq!(mask.dimensions(), (300, 100));
+    assert_eq!(mask.get_pixel(25, 25).0[0], 255);
+    assert_eq!(mask.get_pixel(265, 75).0[0], 255);
+    assert_eq!(mask.get_pixel(150, 50).0[0], 0);
+    drop(st);
+    assert_eq!(r["artboards"].as_array().unwrap().len(), 1);
+    assert_eq!(r["artboards"][0]["regions"], 2);
+}
+
+#[test]
+fn per_area_is_one_generation_per_box_placed_over_it() {
+    let fake = vectorcraft_comfy::fake::start("16").unwrap();
+    let mut s = two_comments();
+    let r = run(&mut s, "comfyui.edit", json!({"url": fake.url, "scale": 1, "mode": "areas"}));
+    let st = fake.state.lock().unwrap();
+    assert_eq!(st.queued.len(), 2, "one /prompt per box");
+    let first = image::load_from_memory(&st.uploads[0].1).unwrap();
+    assert!(first.width() < 300, "the render is the box with some context, not the artboard");
+    let mut prompts: Vec<&str> = st.queued.iter().map(|w| w["6"]["inputs"]["text"].as_str().unwrap()).collect();
+    prompts.sort_unstable();
+    assert_eq!(prompts, vec!["a boat", "a sun"], "each run asks only for its own box");
+    drop(st);
+    let placed = r["artboards"].as_array().unwrap();
+    assert_eq!(placed.len(), 2);
+    let b = run(&mut s, "document.inspect", json!({}));
+    for layer in b["layers"].as_array().unwrap().iter().take(2) {
+        let bounds = &layer["children"][0]["bounds"];
+        assert!(bounds["width"].as_f64().unwrap() < 60.0, "{bounds}");
+    }
+    assert!(s.execute("comfyui.edit", &json!({"url": fake.url, "mode": "tiles"})).unwrap_err().to_string().contains("mode"));
+}
+
+fn red_png() -> String {
+    use image::ImageEncoder as _;
+    let img = image::RgbaImage::from_pixel(4, 4, image::Rgba([255, 0, 0, 255]));
+    let mut out = vec![];
+    image::codecs::png::PngEncoder::new(&mut out).write_image(img.as_raw(), 4, 4, image::ExtendedColorType::Rgba8).unwrap();
+    vectorcraft_format::base64_encode(&out)
+}
+
+#[test]
+fn references_reach_ideogram_and_krea_refuses_them() {
+    let fake = vectorcraft_comfy::fake::start("20").unwrap();
+    let mut s = Session::new();
+    run(&mut s, "file.new", json!({"width": 200, "height": 100}));
+    let art = run(&mut s, "shape.ellipse", json!({"x": 120, "y": 10, "width": 50, "height": 50}))["id"].as_u64().unwrap();
+    run(&mut s, "comfyui.comment", json!({"text": "a kite like the reference", "rect": [20, 20, 40, 40]}));
+    let refs = json!([art, {"dataBase64": red_png()}]);
+    run(&mut s, "comfyui.edit", json!({"url": fake.url, "preset": "ideogram_4_6", "references": refs, "magicPrompt": true}));
+    let st = fake.state.lock().unwrap();
+    let names: Vec<&str> = st.uploads.iter().map(|(n, _)| n.as_str()).collect();
+    assert!(names.contains(&"vc_ref_1.png") && names.contains(&"vc_ref_2.png"), "{names:?}");
+    let wf = &st.queued[0];
+    assert_eq!(wf["10"]["inputs"]["images.image1"][0], "vc_ref1_grid");
+    assert_eq!(wf["10"]["inputs"]["images.image2"][0], "vc_ref2_grid");
+    assert_eq!(wf["23"]["inputs"]["images.image2"][0], "vc_ref1_grid");
+    assert_eq!(wf["24"]["inputs"]["switch"], true);
+    drop(st);
+    let e = s.execute("comfyui.edit", &json!({"url": fake.url, "references": [art]})).unwrap_err().to_string();
+    assert!(e.contains("reference"), "{e}");
+    let e = s.execute("comfyui.edit", &json!({"url": fake.url, "magicPrompt": true})).unwrap_err().to_string();
+    assert!(e.contains("Magic Prompt") || e.contains("magicPrompt"), "{e}");
+}
+
+#[test]
+fn style_presets_list_and_phrase_the_prompt() {
+    let mut s = Session::new();
+    let all = run(&mut s, "comfyui.stylePresets", json!({}));
+    let ids: Vec<&str> = all["styles"].as_array().unwrap().iter().map(|v| v["id"].as_str().unwrap()).collect();
+    assert!(ids.contains(&"flat_vector") && ids.contains(&"remove"), "{ids:?}");
+    let fake = vectorcraft_comfy::fake::start("16").unwrap();
+    let mut s = marked();
+    run(&mut s, "comfyui.edit", json!({"url": fake.url, "style": ["flat_vector"]}));
+    let st = fake.state.lock().unwrap();
+    let prompt = st.queued[0]["6"]["inputs"]["text"].as_str().unwrap().to_lowercase();
+    assert!(prompt.contains("vector"), "{prompt}");
+    drop(st);
+    assert!(s.execute("comfyui.edit", &json!({"url": fake.url, "style": ["nope"]})).is_err());
+}
+
+#[test]
+fn edit_selection_edits_the_selections_area_without_a_comment_box() {
+    let fake = vectorcraft_comfy::fake::start("16").unwrap();
+    let mut s = Session::new();
+    run(&mut s, "file.new", json!({"width": 200, "height": 100}));
+    run(&mut s, "shape.ellipse", json!({"x": 40, "y": 20, "width": 40, "height": 30}));
+    let layers_before = layer_names(&s).len();
+    let r = run(&mut s, "comfyui.editSelection", json!({"url": fake.url, "prompt": "a lemon", "padding": 5, "scale": 1}));
+    assert_eq!(r["artboards"][0]["regions"], 1);
+    assert_eq!(layer_names(&s).len(), layers_before + 1, "only the result's layer: no @ai-edit layer");
+    let st = fake.state.lock().unwrap();
+    assert!(st.queued[0]["6"]["inputs"]["text"].as_str().unwrap().contains("a lemon"));
+    let mask = image::load_from_memory(&st.uploads[1].1).unwrap().to_luma8();
+    assert!(mask.get_pixel(38, 18).0[0] > 100, "the padding is edited too");
+    assert_eq!(mask.get_pixel(25, 10).0[0], 0, "beyond it is kept");
+    assert_eq!(mask.get_pixel(150, 80).0[0], 0);
+    drop(st);
+    run(&mut s, "select.set", json!({"ids": []}));
+    assert!(s.execute("comfyui.editSelection", &json!({"url": fake.url, "prompt": "x"})).unwrap_err().to_string().contains("select"));
 }

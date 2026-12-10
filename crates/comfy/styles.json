@@ -1,0 +1,69 @@
+{
+  "_comment": "AI Edit style presets, written for VectorCraft from each model's published prompting advice (Ideogram 4.6: describe the change, say what stays, be concrete about colour and material, quote any text; Krea 2: a natural-language description with a short style phrase at the end). `prompt` is added after the user's instruction; a model id under `models` gives that model its own wording. Add entries to extend the list.",
+  "styles": [
+    {
+      "id": "match",
+      "label": "Match the artwork",
+      "prompt": "Match the surrounding artwork exactly: the same drawing style, line weight, colours and lighting.",
+      "models": {
+        "ideogram_4_6": "Keep the style of the rest of the picture: same drawing style, line weight, colour palette and lighting. Only the marked area changes."
+      }
+    },
+    {
+      "id": "flat_vector",
+      "label": "Flat vector",
+      "prompt": "Flat vector illustration with clean geometric shapes, solid colour fills, crisp edges, no gradients and no texture.",
+      "models": {
+        "ideogram_4_6": "Render it as a flat vector illustration (graphic design medium): clean geometric shapes, solid fills, crisp edges, no gradients, no texture. Everything outside the marked area stays as it is."
+      }
+    },
+    {
+      "id": "line_art",
+      "label": "Line art",
+      "prompt": "Clean line art drawn with even dark outlines on a plain background, no shading and no fills.",
+      "models": {}
+    },
+    {
+      "id": "photo",
+      "label": "Photographic",
+      "prompt": "Photographic look: natural daylight, realistic materials and textures, soft shadows, shallow depth of field.",
+      "models": {
+        "ideogram_4_6": "Make the new content photographic: realistic materials and textures, natural daylight from the same direction as the rest of the image, soft contact shadows."
+      }
+    },
+    {
+      "id": "render_3d",
+      "label": "Soft 3D",
+      "prompt": "Soft 3D render with smooth rounded forms, matte materials, studio lighting and gentle shadows.",
+      "models": {}
+    },
+    {
+      "id": "watercolor",
+      "label": "Watercolour",
+      "prompt": "Watercolour painting with loose transparent washes, soft bleeding edges and visible paper grain.",
+      "models": {}
+    },
+    {
+      "id": "isometric",
+      "label": "Isometric",
+      "prompt": "Isometric illustration in a 30 degree projection with simple shapes and consistent light from the top left.",
+      "models": {}
+    },
+    {
+      "id": "lettering",
+      "label": "Bold lettering",
+      "prompt": "Bold poster lettering: a few large, highly legible words with strong contrast against the background.",
+      "models": {
+        "ideogram_4_6": "Set the text in bold, highly legible poster lettering. Print the words exactly as they are quoted in the instruction, nothing more, placed inside the marked area."
+      }
+    },
+    {
+      "id": "remove",
+      "label": "Remove and fill",
+      "prompt": "Remove the object in this area and continue the background behind it naturally, as if it had never been there.",
+      "models": {
+        "ideogram_4_6": "Remove the object in the marked area and fill the space with the background around it, continuing its colours, pattern and lighting. Nothing else changes."
+      }
+    }
+  ]
+}

@@ -3,7 +3,7 @@
 //! made for it works here as it is, with its workflow given inline.
 
 use serde::Deserialize;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::{Error, Result};
 
@@ -68,6 +68,26 @@ pub struct Preset {
     /// The mask's default feather radius in pixels.
     #[serde(default)]
     pub mask_feather: f64,
+    /// Where reference images go: each one is loaded, scaled like the render, and wired to the
+    /// next slot of every input listed here, in the order given. Empty: the preset takes none.
+    #[serde(default)]
+    pub reference_inputs: Vec<ReferenceInput>,
+    /// The most reference images the preset takes.
+    #[serde(default)]
+    pub max_references: usize,
+    /// A boolean input that turns the model's prompt rewriter on or off (Ideogram's Magic Prompt).
+    #[serde(default)]
+    pub magic_prompt_node: Option<NodeRef>,
+}
+
+/// A growing image input of a node that takes reference images: `{prefix}{first}`,
+/// `{prefix}{first + 1}`, … (`images.image2` for Ideogram46MagicPrompt, whose slot 1 is the render).
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ReferenceInput {
+    pub node: String,
+    pub prefix: String,
+    pub first: usize,
 }
 
 fn json_format() -> String {
@@ -120,6 +140,9 @@ pub fn builtin(name: &str) -> Option<Preset> {
                 randomize_seed: true,
                 seed_input: seed_name(),
                 comfy_url: None,
+                reference_inputs: vec![],
+                max_references: 0,
+                magic_prompt_node: None,
                 output_node: "16".into(),
                 // The graph samples at about 1 MP and scales back, so this sets only the placed
                 // image's resolution.
@@ -139,13 +162,22 @@ pub fn builtin(name: &str) -> Option<Preset> {
                 mask_image_node: Some(node("5", "image")),
                 region_prompt_node: None,
                 region_prompt_format: json_format(),
-                global_prompt_node: Some(node("6", "text")),
+                // The prompt as typed; the Magic Prompt rewriter (23) and the switch (24) read it.
+                global_prompt_node: Some(node("22", "value")),
                 fold_regions_into_global: true,
                 sampler_node: Some("13".into()),
                 sampler_overrides: Map::new(),
                 randomize_seed: true,
                 seed_input: "noise_seed".into(),
                 comfy_url: None,
+                // Slot 1 of the rewriter and slot 0 of the latent are the render: references follow,
+                // in the same order in both, as the template's notes ask. Snapback keeps the render alone.
+                reference_inputs: vec![
+                    ReferenceInput { node: "23".into(), prefix: "images.image".into(), first: 2 },
+                    ReferenceInput { node: "10".into(), prefix: "images.image".into(), first: 1 },
+                ],
+                max_references: 4,
+                magic_prompt_node: Some(node("24", "switch")),
                 output_node: "20".into(),
                 export_scale: 1.0,
                 mask_feather: 4.0,
@@ -176,6 +208,7 @@ pub fn builtin_models(name: &str) -> &'static [(&'static str, &'static str)] {
             ("diffusion_models", "ideogram_4.6_int8_convrot.safetensors"),
             ("text_encoders", "qwen3vl_8b_fp8_scaled.safetensors"),
             ("vae", "flux2-vae.safetensors"),
+            ("loras", "qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors"),
         ],
         _ => &[],
     }
@@ -203,6 +236,8 @@ impl Preset {
         let mut named: Vec<&str> = vec![&self.base_image_node.node, &self.output_node];
         named.extend([&self.mask_image_node, &self.region_prompt_node, &self.global_prompt_node].into_iter().flatten().map(|r| r.node.as_str()));
         named.extend(self.sampler_node.as_deref());
+        named.extend(self.reference_inputs.iter().map(|r| r.node.as_str()));
+        named.extend(self.magic_prompt_node.as_ref().map(|r| r.node.as_str()));
         if let Some(missing) = named.into_iter().find(|n| !nodes.contains_key(*n)) {
             return Err(Error::Preset(format!("the workflow has no node `{missing}`: check the preset's node ids")));
         }
@@ -246,6 +281,10 @@ pub struct RunInputs<'a> {
     pub global_prompt: &'a str,
     /// The sampler's seed, written when its node has a `seed` input; `None` keeps the workflow's.
     pub seed: Option<u64>,
+    /// The uploaded reference images, in order.
+    pub references: &'a [String],
+    /// Turns the prompt rewriter on or off where the preset has one; `None` keeps the workflow's.
+    pub magic_prompt: Option<bool>,
 }
 
 fn set(wf: &mut Map<String, Value>, r: &NodeRef, value: Value) -> Result<()> {
@@ -280,6 +319,33 @@ pub fn patch_workflow(preset: &Preset, run: &RunInputs<'_>) -> Result<Map<String
             }
         }
     }
+    if !run.references.is_empty() {
+        if preset.reference_inputs.is_empty() || preset.max_references == 0 {
+            return Err(Error::Preset("this model takes no reference images: remove them, or choose a model that takes them (Ideogram 4.6)".into()));
+        }
+        if run.references.len() > preset.max_references {
+            return Err(Error::Preset(format!("this model takes at most {} reference images", preset.max_references)));
+        }
+        for (i, image) in run.references.iter().enumerate() {
+            let (load, px, grid) = (format!("vc_ref{}", i + 1), format!("vc_ref{}_px", i + 1), format!("vc_ref{}_grid", i + 1));
+            // Scaled as the render is: about 1 MP, then onto the 32 px grid.
+            wf.insert(load.clone(), json!({ "class_type": "LoadImage", "inputs": { "image": image } }));
+            wf.insert(
+                px.clone(),
+                json!({ "class_type": "ResizeImageMaskNode", "inputs": { "input": [load, 0], "resize_type": "scale total pixels", "resize_type.megapixels": 1.0, "scale_method": "lanczos" } }),
+            );
+            wf.insert(
+                grid.clone(),
+                json!({ "class_type": "ResizeImageMaskNode", "inputs": { "input": [px, 0], "resize_type": "stretch to multiple", "resize_type.multiple": 32, "scale_method": "lanczos" } }),
+            );
+            for r in &preset.reference_inputs {
+                set(&mut wf, &NodeRef { node: r.node.clone(), input: format!("{}{}", r.prefix, r.first + i) }, json!([grid, 0]))?;
+            }
+        }
+    }
+    if let (Some(r), Some(on)) = (&preset.magic_prompt_node, run.magic_prompt) {
+        set(&mut wf, r, on.into())?;
+    }
     if !wf.contains_key(&preset.output_node) {
         return Err(Error::Preset(format!("the workflow has no output node `{}`", preset.output_node)));
     }
@@ -300,6 +366,8 @@ mod tests {
             combined_prompt: "style\n[region_1] red",
             global_prompt: "style",
             seed: Some(42),
+            references: &[],
+            magic_prompt: None,
         }
     }
 
@@ -327,6 +395,31 @@ mod tests {
         assert_eq!(wf["18"]["inputs"]["mask"][0], "17", "Snapback takes the grown region mask");
         assert_eq!(wf["17"]["inputs"]["mask"][0], "5");
         assert_eq!(wf["20"]["class_type"], "SaveImage");
+    }
+
+    #[test]
+    fn references_follow_the_render_in_both_ideogram_inputs_and_krea_refuses_them() {
+        let p = builtin(IDEOGRAM_4_6).unwrap();
+        let refs = vec!["vc_ref_a.png".to_string(), "vc_ref_b.png".to_string()];
+        let run = RunInputs { references: &refs, magic_prompt: Some(false), ..inputs() };
+        let wf = patch_workflow(&p, &run).unwrap();
+        assert_eq!(wf["vc_ref1"]["inputs"]["image"], "vc_ref_a.png");
+        assert_eq!(wf["vc_ref2"]["inputs"]["image"], "vc_ref_b.png");
+        // The render stays slot 1 of the rewriter and slot 0 of the latent; references come after, in order.
+        assert_eq!(wf["23"]["inputs"]["images.image1"][0], "8");
+        assert_eq!(wf["23"]["inputs"]["images.image2"][0], "vc_ref1_grid");
+        assert_eq!(wf["23"]["inputs"]["images.image3"][0], "vc_ref2_grid");
+        assert_eq!(wf["10"]["inputs"]["images.image0"][0], "8");
+        assert_eq!(wf["10"]["inputs"]["images.image1"][0], "vc_ref1_grid");
+        assert_eq!(wf["10"]["inputs"]["images.image2"][0], "vc_ref2_grid");
+        assert_eq!(wf["18"]["inputs"]["reference"][0], "4", "Snapback gets the render only");
+        assert_eq!(wf["24"]["inputs"]["switch"], false, "Magic Prompt off sends the prompt as typed");
+        assert_eq!(wf["22"]["inputs"]["value"], "style\n[region_1] red");
+        let too_many: Vec<String> = (0..5).map(|i| format!("r{i}.png")).collect();
+        assert!(patch_workflow(&p, &RunInputs { references: &too_many, ..inputs() }).is_err());
+        let krea = builtin(DEFAULT_PRESET).unwrap();
+        let e = patch_workflow(&krea, &RunInputs { references: &refs, ..inputs() }).unwrap_err().to_string();
+        assert!(e.contains("no reference images"), "{e}");
     }
 
     #[test]

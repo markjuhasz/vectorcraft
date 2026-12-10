@@ -240,16 +240,48 @@ pub fn build_regions(artboard: &Artboard, matched: &[(&EditBox, Rect)], px_w: u3
     }
 }
 
-/// One text prompt for models without per-region prompting: the style, then each region's ask
-/// with where it is.
-pub fn combined_prompt(r: &EditRegions) -> String {
-    let mut parts: Vec<String> = vec![];
+/// Where a region lies in its image, in words: "top left", "center", "bottom right"…
+fn place_words(r: &Region) -> &'static str {
+    let [x0, y0, x1, y1] = r.bbox_norm;
+    let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+    let col = if cx < 1.0 / 3.0 {
+        0
+    } else if cx > 2.0 / 3.0 {
+        2
+    } else {
+        1
+    };
+    let row = if cy < 1.0 / 3.0 {
+        0
+    } else if cy > 2.0 / 3.0 {
+        2
+    } else {
+        1
+    };
+    [["top left", "top center", "top right"], ["center left", "center", "center right"], ["bottom left", "bottom center", "bottom right"]][row][col]
+}
+
+/// One text prompt for models without per-region prompting: each region's instruction (with where
+/// it is when there are several), then the style.
+/// The request for a captioner: each comment with where its area is in words, even a single one
+/// (a captioner that isn't told places what it adds anywhere), then the style prompt.
+pub fn located_prompt(r: &EditRegions) -> String {
+    let mut parts: Vec<String> =
+        r.regions.iter().filter(|g| !g.comment.is_empty()).map(|g| format!("In the {} area: {}", place_words(g), g.comment)).collect();
     if !r.global_prompt.is_empty() {
         parts.push(r.global_prompt.clone());
     }
-    for g in r.regions.iter().filter(|g| !g.comment.is_empty()) {
-        let [a, b, c, d] = g.bbox_norm;
-        parts.push(format!("[{} at [{a}, {b}, {c}, {d}]] {}", g.id, g.comment));
+    parts.join("\n")
+}
+
+pub fn combined_prompt(r: &EditRegions) -> String {
+    let asks: Vec<&Region> = r.regions.iter().filter(|g| !g.comment.is_empty()).collect();
+    let mut parts: Vec<String> = match asks.as_slice() {
+        [one] => vec![one.comment.clone()],
+        many => many.iter().map(|g| format!("In the {} area: {}", place_words(g), g.comment)).collect(),
+    };
+    if !r.global_prompt.is_empty() {
+        parts.push(r.global_prompt.clone());
     }
     parts.join("\n")
 }

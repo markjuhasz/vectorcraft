@@ -781,6 +781,7 @@ pub(super) const DENIED: &[&str] = &[
     "comfyui.comment",
     "comfyui.comments",
     "comfyui.edit",
+    "comfyui.editSelection",
     "comfyui.status",
     "conceptVector.cancel",
     "conceptVector.generate",

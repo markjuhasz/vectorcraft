@@ -10,12 +10,15 @@
 //! - [`mask`]: the edit mask (255 edit, 0 keep), feathered, as a PNG;
 //! - [`preset`]: model presets (a ComfyUI workflow in API format and the node inputs to write) and
 //!   [`preset::patch_workflow`]; [`preset::builtin`] holds the Krea 2 Turbo preset;
-//! - [`client`] (not in the web build): ComfyUI's HTTP API — upload, queue, wait, download.
+//! - [`client`] (not in the web build): ComfyUI's HTTP API — upload, queue, wait, download;
+//! - [`caption`] (not in the web build): the local captioner that writes Ideogram's JSON caption.
 //!
 //! Nothing here needs another VectorCraft crate.
 #![forbid(unsafe_code)]
 #![doc(test(attr(forbid(unsafe_code))))]
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod caption;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod client;
 #[cfg(all(feature = "fake-server", not(target_arch = "wasm32")))]
@@ -23,6 +26,7 @@ pub mod fake;
 pub mod mask;
 pub mod preset;
 pub mod regions;
+pub mod styles;
 
 /// The ComfyUI server a run uses when none is named: ComfyUI's own default address.
 pub const DEFAULT_URL: &str = "http://127.0.0.1:8188";

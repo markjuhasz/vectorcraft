@@ -2122,6 +2122,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "{} close the progress window of the Image Traces running in the background; they go on, shown in the status bar → {hidden: n}",
     ),
     (
+        "comfyui.openAiEdit",
+        "AI Edit…",
+        "",
+        "{} open the AI Edit popover for the selected artwork, as the Contextual Task Bar's AI Edit button does: describe the edit, pick the model, style presets and reference images, and Generate → {open: true}",
+    ),
+    (
         "comfyui.cancelRuns",
         "Cancel ComfyUI Region Edit",
         "",

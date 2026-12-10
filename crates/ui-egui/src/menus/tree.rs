@@ -410,6 +410,8 @@ fn built_in_tree(english_names: bool, listed: &Listed) -> Vec<(&'static str, Vec
                 ),
                 // Opens the Concept to Vector panel for the selected image or Image Trace object.
                 c("Concept to Vector…", crate::panels::concept_vector::OPEN),
+                // The AI Edit popover for the selection, as the task bar's button opens it.
+                c("AI Edit…", crate::panels::ai_edit::OPEN),
                 // Sends the areas marked on @ai-edit layers through a model in ComfyUI; the dialog
                 // shows these values first (an empty prompt takes the layer name's).
                 cp(
