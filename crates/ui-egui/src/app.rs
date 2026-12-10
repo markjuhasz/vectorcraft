@@ -254,6 +254,7 @@ impl VectorcraftApp {
             plugin_runs: Default::default(),
             placing: Default::default(),
             trace_runs: Default::default(),
+            comfy_runs: Default::default(),
             concept_runs: Default::default(),
             retype_runs: Default::default(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -434,6 +435,7 @@ impl VectorcraftApp {
         opening::poll(self);
         plugin_runs::poll(self);
         trace_runs::poll(self);
+        crate::comfy_runs::poll(self);
         crate::panels::concept_vector::poll(self);
         placing::poll(self);
         retype_runs::poll(self);
@@ -688,6 +690,7 @@ impl VectorcraftApp {
             || plugin_runs::any_pending(self)
             || !self.placing.pending.is_empty()
             || !self.trace_runs.running.is_empty()
+            || !self.comfy_runs.running.is_empty()
             || self.retype_runs.running.is_some()
             || self.concept_runs.busy()
         {

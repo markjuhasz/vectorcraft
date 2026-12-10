@@ -49,7 +49,8 @@ pub struct ArtboardsUi {
 }
 
 /// The Artboard tool's Move Artwork with Artboard and Scale Artwork with Artboard options (#602) as
-/// check boxes: the Control bar ([`control_bar`]) and Properties show them while the tool is in use.
+/// check boxes, then the Gutter field ([`gutter::field`]): the Control bar ([`control_bar`]) and Properties
+/// show them while the tool is in use.
 pub(crate) fn art_options(app: &mut VectorcraftApp, ui: &mut Ui) {
     let opts = app.session.tool_options();
     for (key, label, default) in [("moveArt", tl!("Move Artwork with Artboard"), true), ("scaleArt", tl!("Scale Artwork with Artboard"), false)] {
@@ -58,6 +59,8 @@ pub(crate) fn art_options(app: &mut VectorcraftApp, ui: &mut Ui) {
             app.run("tool.setOption", json!({ "key": key, "value": next })).ok();
         }
     }
+    // Fork hook: the Gutter field for gutter snapping.
+    gutter::field(app, ui);
 }
 
 /// An icon button of the Control bar → whether it was clicked.
@@ -704,6 +707,8 @@ pub(crate) fn run(app: &mut VectorcraftApp, id: &str, _params: &Value) -> Option
     }
     Some(Ok(Value::Null))
 }
+
+mod gutter;
 
 #[cfg(test)]
 mod tests;

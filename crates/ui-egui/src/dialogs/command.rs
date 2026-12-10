@@ -228,6 +228,8 @@ fn confirm(app: &mut VectorcraftApp, token: &Arc<()>, fields: &DialogFields) -> 
         let at = |x: &str, y: &str| Some(craft_geom::Point::new(value.get(x)?.as_f64()?, value.get(y)?.as_f64()?));
         match at("cx", "cy").or_else(|| at("x", "y")).and_then(|pt| vectorcraft_engine::perspective_click(&app.session, &open.command, &value, pt)) {
             Some((c, p)) => app.run(&c, p),
+            // ComfyUI runs for minutes: its OK starts it off the UI thread.
+            None if open.command == crate::comfy_runs::COMMAND => crate::comfy_runs::start(app, value),
             None => app.run(&open.command, value),
         }
     };

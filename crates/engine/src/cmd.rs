@@ -16,6 +16,7 @@ pub mod clipboard;
 mod colorcmds;
 pub mod colormgmt;
 pub mod colortheme;
+pub mod comfyui;
 pub mod compositefonts;
 mod compoundshape;
 pub mod conceptvector;
@@ -419,6 +420,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(plugin_generated::specs());
         v.extend(scripts::specs());
         v.extend(cut::specs());
+        v.extend(comfyui::specs());
         v.extend(cutjob::specs());
         v.extend(halftone::specs());
         v.extend(perspgrid::specs());

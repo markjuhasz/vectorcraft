@@ -833,3 +833,24 @@ fn an_alt_click_on_a_locked_artboards_add_button_does_not_duplicate_it() {
     let a = t.pointer(&c, &ev(PointerKind::Down, left.x, left.y));
     assert_eq!(a, vec![Action::Exec("artboard.new".into(), json!({"beside": 0, "side": "left"})), Action::Notify("created".into())]);
 }
+
+/// Fork addition: with a gutter set, a move near it lands the artboard exactly that far beside its
+/// neighbour and shows the gap; without one, the same move stays where the pointer put it.
+#[test]
+fn moving_snaps_a_gutter_away_from_a_neighbouring_artboard() {
+    let d = two_boards();
+    let (s, p) = (Selection::default(), paint());
+    let c = cx(&d, &s, &p);
+    let mut t = ArtboardTool::default();
+    assert_eq!(drag_board2(&c, &mut t, -57.0, 0.0)["dx"], -57.0, "no gutter: no pull");
+    t.pointer(&c, &ev(PointerKind::Up, 643.0, 100.0));
+
+    let mut t = ArtboardTool::default();
+    t.set_option("gutter", &json!(40.0));
+    // Left edge 43 pt right of artboard 1 (its right edge at 500): pulled to 40 pt.
+    let dx = drag_board2(&c, &mut t, -57.0, 0.0)["dx"].as_f64().unwrap();
+    assert!((600.0 + dx - 500.0 - 40.0).abs() < 1e-9, "the gap is the gutter");
+    assert!(t.overlays(&c).iter().any(|o| matches!(o, Overlay::Distance { .. })), "the gap is shown");
+    t.pointer(&c, &ev(PointerKind::Up, 643.0, 100.0));
+    assert!(t.check_option("gutter", &json!(-1.0)).is_err());
+}

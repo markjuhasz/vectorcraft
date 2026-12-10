@@ -102,6 +102,7 @@ vectorcraft-affinity = { path = "crates/affinity" }
 vectorcraft-scriptcheck = { path = "crates/scriptcheck" }
 vectorcraft-js = { path = "crates/js" }
 vectorcraft-apischema = { path = "crates/apischema" }
+vectorcraft-comfy = { path = "crates/comfy" }
 
 # foundation
 kurbo = { version = "0.13", features = ["serde"] }

@@ -31,6 +31,9 @@
 //! except on a locked artboard, where an Alt-click does nothing. Each is one undo step, and the new
 //! artboard becomes the active one. Resting the pointer on a button shows a tooltip that says what a
 //! click does there and, on an unlocked artboard, what an Alt-click does.
+//!
+//! With the `gutter` option above 0 (points) and Smart Guides on, a moved or resized artboard also
+//! snaps to sit exactly that far beside a neighbouring artboard ([`gutter`]).
 
 use craft_geom::{Affine, Point, Rect, Vec2};
 use serde_json::{Value, json};
@@ -101,6 +104,8 @@ pub struct ArtboardTool {
     /// The canvas sets this on the second click of a double-click, so that release does not fit
     /// a second artboard before [`PointerKind::DoubleClick`] arrives.
     suppress_fit: bool,
+    /// Fork addition: snapping a gutter away from neighbouring artboards ([`gutter`]).
+    gutter: gutter::GutterSnap,
 }
 
 impl Default for ArtboardTool {
@@ -118,6 +123,7 @@ impl Default for ArtboardTool {
             guides: vec![],
             draw: DrawSnap::default(),
             suppress_fit: false,
+            gutter: gutter::GutterSnap::default(),
         }
     }
 }
@@ -222,6 +228,9 @@ impl ArtboardTool {
         let offsets: &[Vec2] = if bleed == Vec2::ZERO { &[] } else { &[bleed] };
         let (q, ov) = t.snap_point_with(p, offsets, cx.snap_tol());
         self.guides = ov;
+        // Fork hook: a gutter beside a neighbour, on an axis Smart Guides left alone.
+        let (q, gaps) = self.gutter.point(q, cx.snap_tol(), (q.x == p.x, q.y == p.y));
+        self.guides.extend(gaps.into_iter().map(|g| g.overlay(cx.len(self.gutter.gutter), cx.smart_guide_color)));
         q
     }
 
@@ -245,7 +254,10 @@ impl ArtboardTool {
             t.snap_rect(moved, cx.snap_tol())
         };
         self.guides = ov;
-        d + adj
+        // Fork hook: a gutter beside a neighbour, on an axis Smart Guides left alone.
+        let (gap_adj, gaps) = self.gutter.rect(moved + adj, copy, cx.snap_tol(), (adj.x == 0.0, adj.y == 0.0));
+        self.guides.extend(gaps.into_iter().map(|g| g.overlay(cx.len(self.gutter.gutter), cx.smart_guide_color)));
+        d + adj + gap_adj
     }
 
     /// [`Self::snap_move`] for a move Shift keeps to its line (through the press, along `d`):
@@ -286,6 +298,7 @@ impl ArtboardTool {
         self.copy_targets = None;
         self.guides.clear();
         self.draw.clear();
+        self.gutter.end();
     }
 }
 
@@ -458,6 +471,7 @@ impl Tool for ArtboardTool {
                     }
                     out.push(Action::Begin(label(m.alt).into()));
                     self.begin_snapping(cx, index, self.move_art);
+                    self.gutter.begin(cx.doc.artboards.iter().map(|a| a.rect), &moving);
                 } else if m.alt != copy {
                     // Alt pressed or released mid-drag: start over as a copy or a move.
                     out.push(Action::Cancel);
@@ -482,6 +496,7 @@ impl Tool for ArtboardTool {
                 if !began {
                     out.push(Action::Begin("Resize Artboard".into()));
                     self.begin_snapping(cx, index, self.scale_art);
+                    self.gutter.begin(cx.doc.artboards.iter().map(|a| a.rect), &[index]);
                 }
                 self.drag = Some(Drag::Resize { index, handle, rect, grab, began: true });
                 let proportional = m.shift || self.scale_art;
@@ -772,7 +787,12 @@ impl Tool for ArtboardTool {
     }
 
     fn options(&self) -> Value {
-        json!({ "active": self.active, "selected": std::iter::once(self.active).chain(self.others.iter().copied()).collect::<Vec<_>>(), "moveArt": self.move_art, "scaleArt": self.scale_art })
+        let mut o = json!({ "active": self.active, "selected": std::iter::once(self.active).chain(self.others.iter().copied()).collect::<Vec<_>>(), "moveArt": self.move_art, "scaleArt": self.scale_art });
+        // Fork hook: report `gutter` only while it is on, so the options read as upstream's when it is off.
+        if self.gutter.gutter > 0.0 {
+            o["gutter"] = json!(self.gutter.gutter);
+        }
+        o
     }
 
     fn set_option(&mut self, key: &str, value: &Value) {
@@ -792,6 +812,7 @@ impl Tool for ArtboardTool {
             }
             "moveArt" => self.move_art = value.as_bool().unwrap_or(true),
             "scaleArt" => self.scale_art = value.as_bool().unwrap_or(false),
+            "gutter" => self.gutter.gutter = value.as_f64().filter(|g| g.is_finite()).unwrap_or(0.0).clamp(0.0, gutter::MAX_GUTTER),
             // Not one of the saved options: the canvas sets it for the release of a double-click.
             "suppressFitClick" => self.suppress_fit = value.as_bool().unwrap_or(false),
             _ => {}
@@ -806,6 +827,7 @@ impl Tool for ArtboardTool {
             "selected" if value.as_array().is_some_and(|a| !a.is_empty() && a.iter().all(|i| i.as_u64().is_some())) => Ok(()),
             "selected" => Err("`selected` must be a list of artboard indexes, the active one first".into()),
             "moveArt" | "scaleArt" | "suppressFitClick" => c::boolean(key, value),
+            "gutter" => c::number(key, value, 0.0, gutter::MAX_GUTTER),
             _ => Err(c::unknown(key)),
         }
     }
@@ -821,6 +843,8 @@ impl Tool for ArtboardTool {
         if busy { vec![Action::Cancel] } else { vec![] }
     }
 }
+
+mod gutter;
 
 #[cfg(test)]
 mod tests;

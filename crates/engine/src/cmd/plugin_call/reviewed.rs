@@ -769,7 +769,8 @@ pub(super) const ALLOWED: &[&str] = &[
 /// preferences, a tool's options, a drag's state or the font names the whole app knows, list the
 /// fonts installed on the system as `text.fontList` does, run plug-ins again, read a file and
 /// report where it is on disk, edit text once per match with no limit on the matches in one call,
-/// or hand an image to a Concept to Vector provider and its results.
+/// or hand an image to a Concept to Vector provider and its results, or reach a ComfyUI server over
+/// the network (a plug-in has no network access).
 pub(super) const DENIED: &[&str] = &[
     "addon.cleanup.splitText",
     "addon.pathtools.movePointsTogether",
@@ -777,6 +778,8 @@ pub(super) const DENIED: &[&str] = &[
     "addon.type.fontSheet",
     "addon.type.numbers",
     "color.contrast",
+    "comfyui.edit",
+    "comfyui.status",
     "conceptVector.cancel",
     "conceptVector.generate",
     "conceptVector.insert",

@@ -68,6 +68,7 @@ pub const TABLE: &[(&str, Class)] = &[
     ("plugin-worker", Class::Exempt),
     ("thumbnail-handler", Class::Exempt),
     ("cut", Class::Layer(3)),
+    ("comfy", Class::Standalone),
 ];
 
 /// Explicit orderings *within* a layer (earlier may be used by later).

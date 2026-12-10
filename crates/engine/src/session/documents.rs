@@ -154,6 +154,7 @@ impl Session {
             place_queue_loads: 0,
             image_hand_off: None,
             trace_hand_off: None,
+            comfy_hand_off: None,
             concept: Default::default(),
             retype_hand_off: None,
             place_cursor_requests: false,

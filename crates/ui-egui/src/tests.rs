@@ -3,6 +3,7 @@ mod aisave;
 mod automation;
 pub(super) mod background;
 mod clipboard;
+mod comfy_runs;
 mod contextmenu;
 mod cut;
 mod dialog_layout;
