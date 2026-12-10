@@ -83,8 +83,19 @@ on this computer, such as Splash with a Qwen model: set its address and model id
 panel (kept in `AI Edit.json` next to the preferences). A run asks ComfyUI to free its memory
 (optional), asks the server for Ideogram's JSON caption from the instruction and the render, checks
 the JSON, then always asks the server to release its model (`POST /v1/memory/release`), on errors and
-Cancel too. A caption that fails falls back to the plain prompt, with a status message. **Boxes are VectorCraft's, never the model's.** The default caption (*Layout*) is Ideogram's
-generation caption of the edited image: every element has a `bbox` of `[y_min, x_min, y_max,
+Cancel too. A caption that fails falls back to the plain prompt, with a status message. **Captions follow Ideogram 4.6's open-source prompting guide.** An edit sends Ideogram's
+*instruction caption* (the guide's caption for any run with reference images): five keys in the
+guide's order, every entry `type` then `desc`, image 1 the artwork and images 2… the references,
+each named for the captioner by what it is (`references: [{id|path|dataBase64, name?}]`), places in
+words, the exact words asked for kept in double quotes, style changes naming both ends, and
+at most about 6000 characters (Ideogram reads 2048 text tokens). Without the captioner, an
+Ideogram prompt ends "Everything else in image 1 stays the same." Renders and references wider
+than 6:1 are refused, as Ideogram can't take them. The sampler is the guide's preset (12 steps, mu
+1.25, std 2.25, alpha 0.25) and Snapback stays on.
+
+**Boxes are VectorCraft's, never the model's.** The *Layout* caption (`captionFormat: "layout"`,
+not the guide's format for an edit, kept to compare with) is Ideogram's text-to-image caption of
+the edited image: every element has a `bbox` of `[y_min, x_min, y_max,
 x_max]` on the 0–1000 grid of the very image sent to ComfyUI, computed in `crates/comfy/src/layout.rs`
 from the edit areas and the artwork's main objects (top-level objects, clipped to the frame; tiny
 ones, the background, hidden and `@ai-edit` layers, and objects inside an edit area left out; at

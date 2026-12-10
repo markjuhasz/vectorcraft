@@ -48,7 +48,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "ComfyUI Region Edit…",
             ["Object"],
             None,
-            "{url?: \"http://127.0.0.1:8188\" (the ComfyUI server; default: the VECTORCRAFT_COMFYUI_URL environment variable, else ComfyUI's own address), preset?: \"krea_2_turbo\" (default) | \"ideogram_4_6\" (see comfyui.presets) | {workflow: {…ComfyUI workflow in API format}, base_image_node: {node, input}, mask_image_node?, region_prompt_node?, region_prompt_format?: \"json\"|\"text\", global_prompt_node?, fold_regions_into_global?: true, sampler_node?, sampler_overrides?: {}, randomize_seed?: true, seed_input?: \"seed\" (the sampler's seed input; noise_seed for RandomNoise), comfy_url? (this preset's server when the run names none), output_node, export_scale?: 2, mask_feather?: 0, description?} (a preset of your own, keys as the ComfyUI bridge's config.yaml), prompt?: string (the style prompt; empty or left out: the text after @ai-edit in the edit layer's name), artboards?: [i…] (0-based; default every artboard an edit box overlaps), feather?: number (mask feather in pixels; default the preset's), scale?: number (render pixels per point; default the preset's), seed?: integer (default random when the preset randomizes), mode?: \"whole\" (default: one generation per artboard with every box in it) | \"areas\" (one generation per box, of the box with context round it), regions?: [{rect: [x, y, width, height], text}] (the areas to edit, instead of the @ai-edit boxes), style?: id | [id…] (style presets, see comfyui.stylePresets: their phrase for the model is added to the prompt), references?: [object id | {id} | {path} | {dataBase64}…] (reference images, in order: an object is rendered alone; Ideogram 4.6 takes up to 4, Krea 2 Turbo none), expansion?: \"off\" (default) | \"local\" | \"magic\" (Ideogram 4.6 only: expand the request into Ideogram's JSON caption first; local: a local OpenAI-style chat server writes it in seconds, from the request and the render, and is asked to release its model after, whatever happens; if it fails, the caption still has VectorCraft's boxes and your instructions, and captionWarning says why; magic: the in-graph Magic Prompt node, about 10 minutes on a laptop), captioner?: {url, model, freeComfy?: true (ask ComfyUI to free its memory first)} (for local), captionFormat?: \"layout\" (default: Ideogram's generation caption of the edited image, every element's bbox [y_min, x_min, y_max, x_max] on the 0–1000 grid of the image sent, computed by VectorCraft from the edit areas and the artwork's main objects; the model writes only the descriptions, by element id) | \"edit\" (an instruction_caption, places in words), boxesOverlay?: folder (save each image sent and the same with its boxes drawn on it, <artboard>_sent.png and <artboard>_boxes.png), caption?: string (an Ideogram caption to run as it is, such as one a run wrote and the user edited), magicPrompt?: bool (as expansion \"magic\"), trace?: false (Image Trace the result and expand it into paths), tracePreset?: string (imageTrace.makeAndExpand's preset), timeout?: 600 (seconds to wait for ComfyUI, per artboard)} edit the areas marked on layers named \"@ai-edit…\" with a model in ComfyUI: every leaf object on such a layer is a box over its bounds, its instruction its note (attributes.set note) or else its name. Each artboard a box overlaps is rendered without the edit layers, sent with the mask of its boxes and the prompts through the preset's workflow, and the image is rendered on white where the artboard is clear, and what comes back is placed on a new top layer \"ComfyUI Edit [preset] - <artboard>\" over the edited areas only (cropped to them, the feathered mask as its alpha, and clear where the result differs from the render by no more than a small colour drift), as one undo step. A preset whose workflow still holds REPLACE_ME, or names a node it doesn't have, is refused, and so is a run ComfyUI refuses (a missing model file: its reasons are given). Not in the web build → {artboards: [{index, name, regions, layer, ids, traced?, caption? (the caption it ran with)}], preset, seed?, captionWarning?}",
+            "{url?: \"http://127.0.0.1:8188\" (the ComfyUI server; default: the VECTORCRAFT_COMFYUI_URL environment variable, else ComfyUI's own address), preset?: \"krea_2_turbo\" (default) | \"ideogram_4_6\" (see comfyui.presets) | {workflow: {…ComfyUI workflow in API format}, base_image_node: {node, input}, mask_image_node?, region_prompt_node?, region_prompt_format?: \"json\"|\"text\", global_prompt_node?, fold_regions_into_global?: true, sampler_node?, sampler_overrides?: {}, randomize_seed?: true, seed_input?: \"seed\" (the sampler's seed input; noise_seed for RandomNoise), comfy_url? (this preset's server when the run names none), output_node, export_scale?: 2, mask_feather?: 0, description?} (a preset of your own, keys as the ComfyUI bridge's config.yaml), prompt?: string (the style prompt; empty or left out: the text after @ai-edit in the edit layer's name), artboards?: [i…] (0-based; default every artboard an edit box overlaps), feather?: number (mask feather in pixels; default the preset's), scale?: number (render pixels per point; default the preset's), seed?: integer (default random when the preset randomizes), mode?: \"whole\" (default: one generation per artboard with every box in it) | \"areas\" (one generation per box, of the box with context round it), regions?: [{rect: [x, y, width, height], text}] (the areas to edit, instead of the @ai-edit boxes), style?: id | [id…] (style presets, see comfyui.stylePresets: their phrase for the model is added to the prompt), references?: [object id | {id, name?} | {path, name?} | {dataBase64, name?}…] (reference images, in order, image 2 onwards (image 1 is the artwork): an object is rendered alone; `name` says what it is for the captioner; at most 6:1; Ideogram 4.6 takes up to 4, Krea 2 Turbo none), expansion?: \"off\" (default) | \"local\" | \"magic\" (Ideogram 4.6 only: expand the request into Ideogram's JSON caption first; local: a local OpenAI-style chat server writes it in seconds, from the request and the render, and is asked to release its model after, whatever happens; if it fails, the caption still has VectorCraft's boxes and your instructions, and captionWarning says why; magic: the in-graph Magic Prompt node, about 10 minutes on a laptop), captioner?: {url, model, freeComfy?: true (ask ComfyUI to free its memory first)} (for local), captionFormat?: \"edit\" (default: Ideogram's instruction caption, its guide's caption for an edit: the changes, what stays, places in words, quoted text kept exactly, image 1 the artwork and images 2… the references) | \"layout\" (its text-to-image caption of the edited image, every element's bbox [y_min, x_min, y_max, x_max] on the 0–1000 grid computed by VectorCraft; not the guide's caption for an edit), boxesOverlay?: folder (save each image sent and the same with its boxes drawn on it, <artboard>_sent.png and <artboard>_boxes.png), caption?: string (an Ideogram caption to run as it is, such as one a run wrote and the user edited), magicPrompt?: bool (as expansion \"magic\"), trace?: false (Image Trace the result and expand it into paths), tracePreset?: string (imageTrace.makeAndExpand's preset), timeout?: 600 (seconds to wait for ComfyUI, per artboard)} edit the areas marked on layers named \"@ai-edit…\" with a model in ComfyUI: every leaf object on such a layer is a box over its bounds, its instruction its note (attributes.set note) or else its name. Each artboard a box overlaps is rendered without the edit layers, sent with the mask of its boxes and the prompts through the preset's workflow, and the image is rendered on white where the artboard is clear, and what comes back is placed on a new top layer \"ComfyUI Edit [preset] - <artboard>\" over the edited areas only (cropped to them, the feathered mask as its alpha, and clear where the result differs from the render by no more than a small colour drift), as one undo step. A preset whose workflow still holds REPLACE_ME, or names a node it doesn't have, is refused, and so is a run ComfyUI refuses (a missing model file: its reasons are given). Not in the web build → {artboards: [{index, name, regions, layer, ids, traced?, caption? (the caption it ran with)}], preset, seed?, captionWarning?}",
             has_doc,
             edit
         ),
@@ -411,6 +411,8 @@ pub struct ComfyRun {
     timeout: Duration,
     /// The reference images, as PNG (or the bytes of an image file), in order.
     references: Vec<Vec<u8>>,
+    /// What each reference is, in order.
+    reference_names: Vec<String>,
     magic_prompt: Option<bool>,
     expansion: Expansion,
     /// A caption to use as it is (one the user edited), instead of writing one.
@@ -452,9 +454,14 @@ fn expansion_param(p: &Value, preset: &Preset) -> Result<Expansion> {
             let model = field("model").ok_or_else(|| bad(EDIT, "`captioner.model` is missing: the model id the server runs"))?;
             let free_comfy = c.get("freeComfy").and_then(Value::as_bool).unwrap_or(true);
             let format = match text_param(p, "captionFormat", EDIT)? {
-                None | Some("layout") => vectorcraft_comfy::caption::Format::Layout,
-                Some("edit") => vectorcraft_comfy::caption::Format::Edit,
-                Some(_) => return Err(bad(EDIT, "`captionFormat` must be \"layout\" (boxes VectorCraft places) or \"edit\" (an edit instruction)")),
+                None | Some("edit") => vectorcraft_comfy::caption::Format::Edit,
+                Some("layout") => vectorcraft_comfy::caption::Format::Layout,
+                Some(_) => {
+                    return Err(bad(
+                        EDIT,
+                        "`captionFormat` must be \"edit\" (Ideogram's instruction caption) or \"layout\" (its text-to-image caption, with boxes)",
+                    ));
+                }
             };
             Expansion::Local(vectorcraft_comfy::caption::Captioner { url, model, free_comfy }, format)
         }
@@ -571,6 +578,7 @@ impl ComfyRun {
                             instruction: &instruction,
                             render_b64: &render,
                             references_b64: &refs,
+                            reference_names: &self.reference_names,
                             elements: &job.elements,
                             format: *format,
                         };
@@ -591,6 +599,10 @@ impl ComfyRun {
                 }
                 let (combined, global) = match &caption {
                     Some(c) => (c.clone(), String::new()),
+                    // Ideogram's guide: an edit says what stays as well as what changes.
+                    None if self.preset.magic_prompt_node.is_some() => {
+                        (format!("{combined}\nEverything else in image 1 stays the same."), self.prompt.clone())
+                    }
                     None => (combined, self.prompt.clone()),
                 };
                 captions.push(caption);
@@ -704,7 +716,18 @@ const MAX_REFERENCE_BYTES: usize = 64 * 1024 * 1024;
 
 /// The reference images `references` names, in order: an object id (rendered to PNG alone), `{id}`,
 /// `{path}` (an image file) or `{dataBase64}` (an image's bytes).
-fn reference_images(s: &mut Session, p: &Value, preset: &Preset) -> Result<Vec<Vec<u8>>> {
+/// The longest side of an image Ideogram takes, as a multiple of its shortest (its guide: 6:1).
+const MAX_ASPECT: f64 = 6.0;
+
+/// Does a `w` × `h` image keep within [`MAX_ASPECT`]?
+fn aspect_ok(w: u32, h: u32) -> bool {
+    let (a, b) = (f64::from(w.max(h)), f64::from(w.min(h).max(1)));
+    a / b <= MAX_ASPECT
+}
+
+/// The reference images `references` names, in order, each with what it is (for the captioner's
+/// "image 2 is…"): an object rendered alone, a file or image data, and the `name` given with it.
+fn reference_images(s: &mut Session, p: &Value, preset: &Preset) -> Result<Vec<(Vec<u8>, String)>> {
     let list = match p.get("references") {
         None | Some(Value::Null) => return Ok(vec![]),
         Some(Value::Array(a)) => a.clone(),
@@ -722,6 +745,19 @@ fn reference_images(s: &mut Session, p: &Value, preset: &Preset) -> Result<Vec<V
     let mut out = vec![];
     for r in &list {
         let id = r.as_u64().or_else(|| r.get("id").and_then(Value::as_u64));
+        let given = r.get("name").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()).map(str::to_string);
+        let name = if let Some(id) = id {
+            let kind = s.doc().ok().and_then(|st| st.doc.node(NodeId(id)).map(|n| n.kind_label().to_lowercase()));
+            format!("the {} #{id} from the document, alone", kind.unwrap_or_else(|| "artwork".into()))
+        } else if let Some(path) = r.get("path").and_then(Value::as_str) {
+            format!(
+                "the image file {}",
+                std::path::Path::new(path).file_name().map_or_else(|| path.to_string(), |f| f.to_string_lossy().into_owned())
+            )
+        } else {
+            "an image".to_string()
+        };
+        let name = given.unwrap_or(name);
         let bytes = if let Some(id) = id {
             render_object(s, id)?
         } else if let Some(path) = r.get("path").and_then(Value::as_str) {
@@ -739,7 +775,13 @@ fn reference_images(s: &mut Session, p: &Value, preset: &Preset) -> Result<Vec<V
         if bytes.is_empty() || bytes.len() > MAX_REFERENCE_BYTES {
             return Err(bad(EDIT, "a reference image is empty or larger than 64 MiB"));
         }
-        out.push(bytes);
+        let size = image::ImageReader::new(std::io::Cursor::new(&bytes)).with_guessed_format().ok().and_then(|r| r.into_dimensions().ok());
+        match size {
+            None => return Err(bad(EDIT, format!("{name} is not an image VectorCraft can read"))),
+            Some((w, h)) if !aspect_ok(w, h) => return Err(bad(EDIT, format!("{name} is {w} × {h}: Ideogram takes images up to 6:1"))),
+            Some(_) => {}
+        }
+        out.push((bytes, name));
     }
     Ok(out)
 }
@@ -822,7 +864,7 @@ fn prepare(s: &mut Session, p: &Value) -> Result<ComfyRun> {
         let st = s.doc()?;
         (st.uid, st.reverts)
     };
-    let references = reference_images(s, p, &preset)?;
+    let (references, reference_names): (Vec<Vec<u8>>, Vec<String>) = reference_images(s, p, &preset)?.into_iter().unzip();
     let inspect = s.execute("document.inspect", &json!({}))?;
     let layers = regions::edit_layers(&inspect);
     if layers.is_empty() && given_regions.is_none() {
@@ -887,6 +929,12 @@ fn prepare(s: &mut Session, p: &Value) -> Result<ComfyRun> {
             };
             let png = super::fileio::encode(&doc, "png", &render)?;
             let (w, h) = vectorcraft_comfy::png_size(&png).map_err(|e| EngineError::Other(e.to_string()))?;
+            if preset.magic_prompt_node.is_some() && !aspect_ok(w, h) {
+                return Err(bad(
+                    EDIT,
+                    format!("{} is {w} × {h} px: Ideogram edits images up to 6:1; use Per Area, or edit a narrower artboard", ab.name),
+                ));
+            }
             let framed = regions::Artboard { index: ab.index, name: ab.name.clone(), rect: frame };
             let mut regions = regions::build_regions(&framed, &hits, w, h, &preset_name, &prompt);
             if regions.regions.is_empty() {
@@ -934,7 +982,18 @@ fn prepare(s: &mut Session, p: &Value) -> Result<ComfyRun> {
         o.insert("seed".into(), seed.into());
     }
     let inputs = Inputs { doc: doc_uid, reverts, params, preset_name, seed, trace, trace_preset, jobs };
-    Ok(ComfyRun { inputs, url, preset, prompt, timeout: Duration::from_secs_f64(timeout), references, magic_prompt, expansion, caption })
+    Ok(ComfyRun {
+        inputs,
+        url,
+        preset,
+        prompt,
+        timeout: Duration::from_secs_f64(timeout),
+        references,
+        reference_names,
+        magic_prompt,
+        expansion,
+        caption,
+    })
 }
 
 fn edit(s: &mut Session, p: &Value) -> Result<Value> {

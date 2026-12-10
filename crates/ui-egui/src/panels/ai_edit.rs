@@ -57,8 +57,8 @@ pub struct Settings {
     pub captioner_model: String,
     /// Ask ComfyUI to free its memory before captioning.
     pub free_comfy: bool,
-    /// `layout` (Ideogram's generation caption, boxes VectorCraft places) or `edit` (an edit
-    /// instruction, places in words).
+    /// `edit` (Ideogram's instruction caption, its format for edits) or `layout` (its
+    /// text-to-image caption with boxes VectorCraft places).
     pub caption_format: String,
 }
 
@@ -74,7 +74,7 @@ impl Default for Settings {
             captioner_url: String::new(),
             captioner_model: String::new(),
             free_comfy: true,
-            caption_format: "layout".into(),
+            caption_format: "edit".into(),
         }
     }
 }
@@ -202,7 +202,7 @@ fn run_params(p: &AiEditPanel) -> Result<Value, String> {
     }
     if expansion == "local" {
         v["captioner"] = json!({ "url": s.captioner_url.trim(), "model": s.captioner_model.trim(), "freeComfy": s.free_comfy });
-        v["captionFormat"] = json!(if s.caption_format == "edit" { "edit" } else { "layout" });
+        v["captionFormat"] = json!(if s.caption_format == "layout" { "layout" } else { "edit" });
     }
     if p.use_caption && !p.caption.trim().is_empty() && EXPANDS.contains(&s.preset.as_str()) {
         v["caption"] = json!(p.caption.trim());
@@ -571,8 +571,11 @@ fn settings_rows(app: &mut VectorcraftApp, ui: &mut Ui) {
     if let Some(on) = out.value().copied() {
         app.ai_edit.settings.free_comfy = on;
     }
-    let formats = [Entry::new("layout", tl!("Layout: boxes VectorCraft places")), Entry::new("edit", tl!("Edit instruction: places in words"))];
-    let now = if app.ai_edit.settings.caption_format == "edit" { "edit" } else { "layout" };
+    let formats = [
+        Entry::new("edit", tl!("Edit instruction (Ideogram's format for edits)")),
+        Entry::new("layout", tl!("Layout with boxes (text-to-image format)")),
+    ];
+    let now = if app.ai_edit.settings.caption_format == "layout" { "layout" } else { "edit" };
     let mut picked = now;
     Field::new(tl!("Caption:")).show(ui, |ui, _| {
         Select::new(tl!("Caption:"), Bind::bound(&mut picked), &formats).id_salt("ai-edit-caption-format").show(ui);
@@ -626,7 +629,7 @@ mod tests {
         let v = run_params(&p).unwrap();
         assert_eq!(v["expansion"], "local");
         assert_eq!(v["captioner"]["model"], "qwen");
-        assert_eq!(v["captionFormat"], "layout", "boxes VectorCraft places, by default");
+        assert_eq!(v["captionFormat"], "edit", "the instruction caption, Ideogram's format for edits, by default");
         p.settings.preset = "krea_2_turbo".into();
         assert!(run_params(&p).unwrap().get("expansion").is_none(), "Krea takes a plain prompt");
         p.settings.preset = "ideogram_4_6".into();
